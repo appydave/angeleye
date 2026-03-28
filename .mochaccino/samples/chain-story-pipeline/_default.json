@@ -1,0 +1,114 @@
+{
+  "_sampleMeta": {
+    "description": "Story 2.4 — Invoice Publish Endpoint — 8-step pipeline with Bob, Amelia, Nate, Taylor, Lisa agents"
+  },
+  "groupId": "sample-story-2.4",
+  "label": "story-2.4",
+  "groupType": "story_unit",
+  "confidence": "deterministic",
+  "domain": "bmad-v6",
+  "storyId": "2.4",
+  "epicId": "2",
+  "totalSteps": 8,
+  "agents": ["Bob", "Amelia", "Nate", "Taylor", "Lisa"],
+  "backtracks": 0,
+  "backtrackArrows": [],
+  "steps": [
+    {
+      "position": 1,
+      "role": "planner",
+      "agentName": "Bob",
+      "sessionId": "5e001880",
+      "fullSessionId": "5e001880-0000-4000-8000-000000001880",
+      "state": "done",
+      "actionCode": "WN",
+      "durationLabel": "4m",
+      "projectSlug": "app.summitledger.example",
+      "sessionType": "orientation"
+    },
+    {
+      "position": 2,
+      "role": "planner",
+      "agentName": "Amelia",
+      "sessionId": "5e001880",
+      "fullSessionId": "5e001881-0000-4000-8000-000000001881",
+      "state": "done",
+      "actionCode": "CS",
+      "durationLabel": "8m",
+      "projectSlug": "app.summitledger.example",
+      "sessionType": "build"
+    },
+    {
+      "position": 3,
+      "role": "builder",
+      "agentName": "Amelia",
+      "sessionId": "5e001880",
+      "fullSessionId": "5e001882-0000-4000-8000-000000001882",
+      "state": "done",
+      "actionCode": "DS",
+      "durationLabel": "15m",
+      "projectSlug": "app.summitledger.example",
+      "sessionType": "build"
+    },
+    {
+      "position": 4,
+      "role": "builder",
+      "agentName": "Amelia",
+      "sessionId": "5e0024c9",
+      "fullSessionId": "5e0024c9-0000-4000-8000-0000000024c9",
+      "state": "active",
+      "actionCode": "DS",
+      "durationLabel": "22m",
+      "projectSlug": "app.summitledger.example",
+      "sessionType": "build"
+    },
+    {
+      "position": 5,
+      "role": "reviewer",
+      "agentName": "Nate",
+      "sessionId": null,
+      "fullSessionId": null,
+      "state": "pending",
+      "actionCode": "DR",
+      "durationLabel": null,
+      "projectSlug": "app.summitledger.example",
+      "sessionType": null
+    },
+    {
+      "position": 6,
+      "role": "tester",
+      "agentName": "Taylor",
+      "sessionId": null,
+      "fullSessionId": null,
+      "state": "pending",
+      "actionCode": "SAT",
+      "durationLabel": null,
+      "projectSlug": "app.summitledger.example",
+      "sessionType": null
+    },
+    {
+      "position": 7,
+      "role": "advisor",
+      "agentName": "Lisa",
+      "sessionId": null,
+      "fullSessionId": null,
+      "state": "pending",
+      "actionCode": "CU",
+      "durationLabel": null,
+      "projectSlug": "brains",
+      "sessionType": null
+    },
+    {
+      "position": 8,
+      "role": "shipper",
+      "agentName": null,
+      "sessionId": null,
+      "fullSessionId": null,
+      "state": "pending",
+      "actionCode": "SHIP",
+      "durationLabel": null,
+      "projectSlug": null,
+      "sessionType": null
+    }
+  ]
+}
