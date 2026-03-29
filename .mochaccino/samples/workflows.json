@@ -1,0 +1,40 @@
+{
+  "totalCount": 2,
+  "activeCount": 1,
+  "types": [
+    { "id": "regular_story", "name": "BMAD Story", "stationCount": 9 },
+    { "id": "epic_zero", "name": "Epic Zero", "stationCount": null, "status": "provisional" }
+  ],
+  "instances": [
+    {
+      "instanceId": "sample-wf-001",
+      "workItemId": "2.5",
+      "workItemLabel": "Invoice reminder preferences",
+      "workflowType": "BMAD Story",
+      "status": "in_progress",
+      "progress": "4/9",
+      "currentStation": {
+        "actionCode": "DR",
+        "role": "reviewer",
+        "identity": "Nate"
+      },
+      "sessionCount": 6,
+      "backtrackCount": 1,
+      "createdAt": "2026-03-25T09:00:00.000Z",
+      "updatedAt": "2026-03-29T14:30:00.000Z"
+    },
+    {
+      "instanceId": "sample-wf-002",
+      "workItemId": "2.4",
+      "workItemLabel": "Ledger entry export",
+      "workflowType": "BMAD Story",
+      "status": "closed",
+      "progress": "9/9",
+      "currentStation": null,
+      "sessionCount": 11,
+      "backtrackCount": 0,
+      "createdAt": "2026-03-20T08:00:00.000Z",
+      "updatedAt": "2026-03-24T16:45:00.000Z"
+    }
+  ]
+}
