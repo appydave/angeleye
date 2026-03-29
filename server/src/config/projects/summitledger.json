@@ -1,0 +1,7 @@
+{
+  "id": "summitledger",
+  "name": "SummitLedger",
+  "path": "~/dev/clients/summitledger/app.summitledger.example",
+  "description": "Client web application",
+  "tags": ["client", "next-js", "convex"]
+}
