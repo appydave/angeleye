@@ -30,6 +30,7 @@ export const navConfig: NavConfig = [
     items: [
       { key: 'inspector', label: 'Inspector', tier: 'secondary' },
       { key: 'diagnostics', label: 'Diagnostics', tier: 'secondary' },
+      { key: 'jobs', label: 'Jobs', tier: 'secondary' },
       { key: 'settings', label: 'Settings', tier: 'secondary' },
       { key: 'mockups', label: 'Mockups', tier: 'secondary' },
     ],
