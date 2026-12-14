@@ -178,6 +178,8 @@ def classify(r):
         role = "PIPELINE"
     elif is_seat and COORD_NAME.search(agent) and len(code_ed) < 8 and comm_share >= 0.15:
         role = "RELAY"
+    elif (is_seat or human >= 20) and send_n >= 60 and len(code_ed) < 8 and n_edit < 40 and not re.search(r"rsch|research", an):
+        role = "ORCHESTRATE"   # long-running hub session that dispatches via SendMessage
     elif is_seat and ((ORCH_NAME.search(agent) and len(code_ed) < max(8, 0.1 * ntools)) or (first_is_skill and "swagger" in (cmdskill[0] if cmdskill else "") and len(code_ed) < 8) or ((send_n + rig_n) >= 15 and comm_share >= 0.3 and (rigk + peer) >= 3)) and not REVIEW_NAME.search(agent):
         role = "ORCHESTRATE"
     elif is_seat and ntools <= 10 and not n_edit and c01 not in ("REVIEW",): role = "OPS"   # idle / standby seat
