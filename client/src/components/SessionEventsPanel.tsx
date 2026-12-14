@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import type { AngelEyeEvent } from '@appystack/shared';
+import SessionChainBar from './SessionChainBar.js';
 import { timeAgo } from '../utils/session-helpers.js';
 
 // ─── Props ──────────────────────────────────────────────────────────────────
@@ -560,6 +561,7 @@ export default function SessionEventsPanel({
     <div className="flex flex-col flex-1 min-h-0">
       {/* Chat Header */}
       {metadata && <ChatHeader metadata={metadata} />}
+      <SessionChainBar sessionId={sessionId} onSelect={onSessionChange} />
 
       {showTabs && (
         <div

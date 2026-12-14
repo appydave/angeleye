@@ -7,6 +7,7 @@ import {
   writeSessionName,
   getRawTranscript,
 } from '../services/sessions.service.js';
+import { buildChain, childrenOf } from '../services/chain.service.js';
 import { readEnrichmentHistory, appendEnrichmentPass } from '../services/enrichment.service.js';
 import { readWorkspaces } from '../services/workspace.service.js';
 import { computeSessionClass, canonicalProjectFromCwd } from '../services/session-class.service.js';
@@ -282,6 +283,40 @@ router.get('/api/sessions/:id/liveness', async (req, res, next) => {
     });
   } catch (err) {
     logger.error({ err, sessionId: req.params.id }, 'Failed to read session liveness');
+    next(err);
+  }
+});
+
+// GET /api/sessions/:id — registry row plus chain links (continued_from / continued_in).
+router.get('/api/sessions/:id', async (req, res, next) => {
+  try {
+    if (!SAFE_SESSION_ID.test(req.params.id)) return apiFailure(res, 'Invalid session id', 400);
+    const registry = await readRegistry();
+    const entry = registry[req.params.id];
+    if (!entry) return apiFailure(res, 'session not found', 404);
+    apiSuccess(res, {
+      session: {
+        ...entry,
+        continued_from: entry.continued_from ?? [],
+        continued_in: childrenOf(registry, entry.session_id),
+      },
+    });
+  } catch (err) {
+    logger.error({ err, sessionId: req.params.id }, 'Failed to read session');
+    next(err);
+  }
+});
+
+// GET /api/sessions/:id/chain — the whole ordered chain (root first) any member belongs to.
+// An id with no links returns a chain of one. Unknown id → 404.
+router.get('/api/sessions/:id/chain', async (req, res, next) => {
+  try {
+    if (!SAFE_SESSION_ID.test(req.params.id)) return apiFailure(res, 'Invalid session id', 400);
+    const registry = await readRegistry();
+    if (!registry[req.params.id]) return apiFailure(res, 'session not found', 404);
+    apiSuccess(res, await buildChain(registry, req.params.id));
+  } catch (err) {
+    logger.error({ err, sessionId: req.params.id }, 'Failed to build session chain');
     next(err);
   }
 });

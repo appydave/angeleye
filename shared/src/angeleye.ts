@@ -261,6 +261,11 @@ export type OutputType =
 
 export type SessionLiveness = 'high' | 'medium' | 'low';
 
+export interface SessionParentLink {
+  id: string;
+  via: string;
+}
+
 export interface RegistryEntry {
   session_id: string;
   project: string;
@@ -273,6 +278,10 @@ export interface RegistryEntry {
   status: 'active' | 'ended';
   source: AngelEyeSource;
   note?: string | null; // free-text annotation, set by user
+  // Session-chain parents read from Claude Code's `derived-from` transcript record
+  // (written when /clear, or another continuation, starts a new session id).
+  // Additive + optional; `via` is kept verbatim (e.g. 'clear'), unknown values included.
+  continued_from?: SessionParentLink[];
   // rule-based classification (no LLM, computed from events)
   is_junk?: boolean;
   session_type?: SessionType;

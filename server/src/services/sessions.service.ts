@@ -110,6 +110,7 @@ const KNOWN_UPSTREAM_TYPES = new Set([
   'atis-latch', // 318
   'pr-link', // 55
   'frame-link', // 32
+  'derived-from', // /clear continuation link, see chain.service.ts
   'artifact-comment-monitor', // 5
 ]);
 
