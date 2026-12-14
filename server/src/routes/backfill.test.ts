@@ -108,6 +108,7 @@ describe('POST /api/backfill', () => {
       imported: 0,
       skipped: 0,
       repaired: 0,
+      linked: 0,
       errors: 0,
     });
 

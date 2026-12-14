@@ -26,6 +26,7 @@ export type {
   DelegationStyle,
   InitiationSource,
   SessionClass,
+  SessionParentLink,
   SessionContinuity,
   OpeningStyle,
   ClosingStyle,

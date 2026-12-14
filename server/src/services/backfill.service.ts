@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { AngelEyeEvent, RegistryEntry } from '@appystack/shared';
 import { readRegistry, updateRegistry, _sessionsDir } from './registry.service.js';
 import { writeEvent } from './sessions.service.js';
+import { parseDerivedFrom, hasSameParents } from './chain.service.js';
 
 // ── Session Title Extraction ─────────────────────────────────────────────────────
 //
@@ -60,6 +61,7 @@ export interface BackfillResult {
   skipped: number;
   repaired: number;
   errors: number;
+  linked: number; // sessions whose continued_from chain links were written/changed
 }
 
 // ── Skill-Expanded Prompt Extraction ────────────────────────────────────────
@@ -141,7 +143,7 @@ function transcriptToEvents(sessionId: string, entries: unknown[]): AngelEyeEven
 export async function backfillTranscripts(
   claudeProjectsDir = join(homedir(), '.claude', 'projects')
 ): Promise<BackfillResult> {
-  const result = { scanned: 0, imported: 0, skipped: 0, repaired: 0, errors: 0 };
+  const result = { scanned: 0, imported: 0, skipped: 0, repaired: 0, errors: 0, linked: 0 };
 
   // Read existing registry once
   const registry = await readRegistry();
@@ -184,6 +186,20 @@ export async function backfillTranscripts(
         } catch {
           hasEventFile = false;
           needsWork = true;
+        }
+
+        // Chain links: always check (cheap string pre-filter) so existing rows get linked.
+        // Idempotent — only writes when the parsed parents differ from what is stored.
+        try {
+          const rawForLinks = await readFile(join(projectPath, file), 'utf-8');
+          const parents = parseDerivedFrom(rawForLinks.split('\n'));
+          if (parents.length > 0 && !hasSameParents(registry[sessionId], parents)) {
+            await updateRegistry(sessionId, { continued_from: parents });
+            registry[sessionId] = { ...registry[sessionId], continued_from: parents };
+            result.linked++;
+          }
+        } catch {
+          // non-fatal
         }
 
         if (needsWork) {
@@ -250,6 +266,8 @@ export async function backfillTranscripts(
         const project_dir = cwd;
         const project = cwd.split('/').filter(Boolean).pop() ?? '';
 
+        const parents = parseDerivedFrom(lines);
+
         // Session name: user-chosen /rename title, else the model-generated ai-title
         const sessionName = extractSessionTitle(lines)?.title ?? null;
 
@@ -265,7 +283,9 @@ export async function backfillTranscripts(
           name: sessionName,
           tags: [],
           workspace_id: null,
+          ...(parents.length > 0 && { continued_from: parents }),
         });
+        if (parents.length > 0) result.linked++;
 
         // Write events to sessions dir
         const events = transcriptToEvents(sessionId, entries);

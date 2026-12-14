@@ -647,3 +647,30 @@ describe('POST /api/sessions/:id/enrichments', () => {
     expect(entry?.session_subtype).toBe('build.feature');
   });
 });
+
+// ── Chain endpoints ───────────────────────────────────────────────────────────
+
+describe('GET /api/sessions/:id/chain', () => {
+  it('returns the ordered chain from any member, plus links on session detail', async () => {
+    await updateRegistry('ses-a', { session_id: 'ses-a', started_at: '2026-12-14T01:00:00Z' });
+    await updateRegistry('ses-b', {
+      session_id: 'ses-b',
+      started_at: '2026-12-14T02:00:00Z',
+      continued_from: [{ id: 'ses-a', via: 'clear' }],
+    });
+    const res = await request(app).get('/api/sessions/ses-b/chain');
+    expect(res.status).toBe(200);
+    expect(res.body.data.chain.map((m: { session_id: string }) => m.session_id)).toEqual([
+      'ses-a',
+      'ses-b',
+    ]);
+    expect(res.body.data.index).toBe(1);
+    expect(res.body.data.continued_from).toEqual([{ id: 'ses-a', via: 'clear' }]);
+
+    const a = await request(app).get('/api/sessions/ses-a');
+    expect(a.body.data.session.continued_in).toEqual(['ses-b']);
+  });
+  it('404s for unknown ids', async () => {
+    expect((await request(app).get('/api/sessions/nope/chain')).status).toBe(404);
+  });
+});

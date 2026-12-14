@@ -14,6 +14,7 @@ import {
 import { readRegistry, updateRegistry, _unknownHooksPath } from '../services/registry.service.js';
 import { classifySession, findFirstRealPrompt } from '../services/classifier.service.js';
 import { auditPayload } from '../services/schema-auditor.service.js';
+import { readParentsForSession, hasSameParents } from '../services/chain.service.js';
 import { detectTeammate } from '../services/teammate-detection.service.js';
 import { detectSubprocess } from '../services/subprocess-detection.service.js';
 import {
@@ -21,6 +22,23 @@ import {
   detectMachineSignalFromCwd,
   canonicalProjectFromCwd,
 } from '../services/session-class.service.js';
+
+/**
+ * Record `derived-from` chain parents (e.g. /clear continuations) on the registry.
+ * Best-effort and idempotent: the record may not be in the transcript yet at
+ * session_start, so it is also retried at stop. Never throws into the hook queue.
+ */
+async function linkParents(sessionId: string, cwd: string | undefined): Promise<void> {
+  try {
+    const parents = await readParentsForSession(sessionId, cwd);
+    if (parents.length === 0) return;
+    const existing = (await readRegistry())[sessionId];
+    if (hasSameParents(existing, parents)) return;
+    await updateRegistry(sessionId, { continued_from: parents });
+  } catch (err) {
+    logger.warn({ err, sessionId }, 'linkParents failed (non-fatal)');
+  }
+}
 
 const EVENT_MAP: Record<string, AngelEyeEventType> = {
   // Original 7
@@ -439,6 +457,7 @@ export function createHooksRouter(io: Server): Router {
             ...(teammate.teammate_id !== undefined && { teammate_id: teammate.teammate_id }),
             session_class: initial_class,
           });
+          await linkParents(sessionId, cwd);
         } else if (eventType === 'stop') {
           const allEvents = await getSessionEvents(sessionId);
           const classification = classifySession(allEvents, sessionId, cwd ?? '');
@@ -466,6 +485,7 @@ export function createHooksRouter(io: Server): Router {
             ...classification,
             ...kindUpdate,
           });
+          await linkParents(sessionId, cwd);
         } else if (eventType === 'session_end') {
           const allEvents = await getSessionEvents(sessionId);
           const classification = classifySession(allEvents, sessionId, cwd ?? '');
