@@ -23,9 +23,9 @@ function: content
 
 | Measure                                       | Value                                                                                                    |
 | --------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| Sessions active                               | 132                                                                                                      |
+| Sessions active                               | 130                                                                                                      |
 | Total at list price                           | about $1,631 (daily: 1 Dec $181, 2 Dec $162, 3 Dec $193, 4 Dec $186, 5 Dec $183, 6 Dec $341, 7 Dec $384) |
-| Finished jobs / jobs                          | 3,573 / 3,575 (2 failed)                                                                                 |
+| Finished jobs / jobs                          | 3,543 / 3,545 (2 failed)                                                                                 |
 | Cost per finished job, fleet                  | $0.46                                                                                                    |
 | Model split                                   | Opus $1,526 (94%), Sonnet $81, Fable $24                                                                 |
 | Cache rebuilds (one call writing 50k+ tokens) | 408 calls costing about $446 (27% of the total)                                                          |
@@ -33,7 +33,7 @@ function: content
 | Cost of the first call after each compaction  | $5.7 in total                                                                                            |
 | Redone jobs (same ask twice same day)         | 10, about $5                                                                                             |
 | Repeat asks to David                          | 83 (50 with no typed David message between)                                                              |
-| Tool errors                                   | 584                                                                                                      |
+| Tool errors                                   | 572                                                                                                      |
 
 ## 1. Compactions and restarts
 
@@ -54,7 +54,6 @@ function: content
 | e01-lead@videos (`dacbdfdc`)           | 102       | 231           | 0.44               | New seat 1-7 Dec, mostly steady work                                                                                                                                       |
 | superrig-orch                          | 60        | 66            | 0.91               | Few jobs, big context                                                                                                                                                      |
 | fleet-lead                             | 29        | 17            | 1.73               | Worst ratio: 3 compactions for 17 jobs                                                                                                                                     |
-| hooks-orch (3 sessions)                | 43        | 45            | 0.95               | Few jobs per $                                                                                                                                                             |
 
 The cheap-per-job seat is the one that relays (bruce-boss at $0.23); the expensive ones are seats whose single jobs run hundreds of calls.
 
