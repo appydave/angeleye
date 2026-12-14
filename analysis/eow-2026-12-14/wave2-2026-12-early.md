@@ -12,10 +12,10 @@ function: content
 
 ## How the numbers were made (read this once; the other month files point here)
 
-- **Source**: every main-session transcript on the M4 (`~/.claude/projects/*/*.jsonl`, 8,798 files seen across 27 Jul-14 Dec). Subagent files, the M2 and cloud sessions are NOT included.
+- **Source**: every main-session transcript on the M4 (`~/.claude/projects/*/*.jsonl`, 8,786 distinct session ids seen across 27 Jul-14 Dec). Subagent files, the M2 and cloud sessions are NOT included.
 - **Method**: Sage's `cost_per_job.py` rules (a _job_ = one inbound ask plus every model call until the next ask; _finished_ = the turn ended cleanly; cost = tokens at list prices), run once over the whole transcript history with my own driver script (kept in the session scratchpad, not in the repo). Months are Bangkok-time days. The method is in `/Users/davidcruwys/dev/appyrigs/rigs/cost-per-job/METHOD.md`; the old AngelEye wave method (per-session classifiers, bp-batch/bp-findings) is in this folder's parent. I did not reuse `session-index.jsonl` because it stops at the March-era sessions (924 rows, schema v3) and carries no cost or compaction fields, so it cannot answer these four questions.
 - **Dollar figures are list-price equivalents, not invoices.** All models are priced at the table in `cost_per_job.py` (opus 4/20, sonnet 2/10, fable 8/40 per million in/out). Older model ids (`claude-opus-5`, `claude-haiku-4-5`, `claude-opus-4-8`) are priced at the nearest current family, so August-September dollars may be wrong in absolute size. INFERRED: trends within a month hold, cross-month dollar comparisons carry that error.
-- **Compaction** = a user line starting "This session is being continued" (the summary Claude Code writes). Resumed sessions can replay old lines, so a few compactions may be double-seen. 5% of Nov call-dollars were duplicate calls across files; Dec-early duplicates were $28 of $1,665 (1.7%).
+- **Compaction** = a user line starting "This session is being continued" (the summary Claude Code writes). Resumed sessions can replay old lines, so a few compactions may be double-seen. Same session id sitting in two project folders (the 27 Nov side-jobs/work rename) is deduped: I keep the larger copy. Calls that appear in different session files (resume/fork replay) are NOT removed: about $316 of November and $28 of 1-7 Dec.
 - **"Work lost or redone after compaction"** is NOT directly observable. I measure proxies: (a) the cost of the first call after the compaction (it rebuilds the cache), (b) Read calls in the next 12 calls on a file the same session had already read, (c) David messages in the next 5 typed messages that say "I already told you / you forgot". Anything beyond that is INFERRED.
 - **Repeat ask to David** = the same question (80% word overlap) in the final text of two different jobs in one session on one day. It does not prove David failed to answer in between. I add "no typed message from David between them" as a stronger signal; replies sent as rig messages (kind `rig`) are not counted as typed, so that signal over-counts. INFERRED.
 
@@ -24,11 +24,11 @@ function: content
 | Measure                                       | Value                                                                                                    |
 | --------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | Sessions active                               | 132                                                                                                      |
-| Total at list price                           | about $1,659 (daily: 1 Dec $181, 2 Dec $162, 3 Dec $196, 4 Dec $186, 5 Dec $186, 6 Dec $347, 7 Dec $401) |
+| Total at list price                           | about $1,631 (daily: 1 Dec $181, 2 Dec $162, 3 Dec $193, 4 Dec $186, 5 Dec $183, 6 Dec $341, 7 Dec $384) |
 | Finished jobs / jobs                          | 3,573 / 3,575 (2 failed)                                                                                 |
 | Cost per finished job, fleet                  | $0.46                                                                                                    |
-| Model split                                   | Opus $1,554 (94%), Sonnet $81, Fable $24                                                                 |
-| Cache rebuilds (one call writing 50k+ tokens) | 418 calls costing about $459 (28% of the total)                                                          |
+| Model split                                   | Opus $1,526 (94%), Sonnet $81, Fable $24                                                                 |
+| Cache rebuilds (one call writing 50k+ tokens) | 408 calls costing about $446 (27% of the total)                                                          |
 | Compactions seen                              | 27 (avg context at compaction 303k tokens), 5 `/clear`                                                   |
 | Cost of the first call after each compaction  | $5.7 in total                                                                                            |
 | Redone jobs (same ask twice same day)         | 10, about $5                                                                                             |
@@ -58,7 +58,7 @@ function: content
 
 The cheap-per-job seat is the one that relays (bruce-boss at $0.23); the expensive ones are seats whose single jobs run hundreds of calls.
 
-**Spike**: 6 Dec ($347) and 7 Dec ($401) are about double the 3.5-day baseline of about $185. Evidence: a rig relay to skills-orch on 6 Dec 11:47Z, "Bruce: END-OF-WEEK BURN, David's GO", and `captains-log-orch` receiving "meter jumped 65->72% in 30 min (the Fable audits)" on 7 Dec 07:51Z. So the spike was a deliberate burn, not waste.
+**Spike**: 6 Dec ($341) and 7 Dec ($384) are about double the five-day baseline of about $181. Evidence: a rig relay to skills-orch on 6 Dec 11:47Z, "Bruce: END-OF-WEEK BURN, David's GO", and `captains-log-orch` receiving "meter jumped 65->72% in 30 min (the Fable audits)" on 7 Dec 07:51Z. So the spike was a deliberate burn, not waste.
 
 ## 3. Repeat asks to David
 
@@ -80,10 +80,10 @@ Causes (INFERRED from the text, and the "no typed message between" count of 50/8
 
 ## 4. Trend versus November, and which fixes show up
 
-- Better: tool errors per $1,000 fell (584 on $1,659 = 0.35 per $; November 3,548 on $6,256 = 0.57 per $). Redone jobs stayed tiny.
-- Worse: share of cost in cache rebuilds is 28% (418 calls, $459) vs 17% in November ($1,074 of $6,256). Compaction at a late 303k average.
-- Daily run rate $185/day in the first five days vs November's $209/day (6,256/30): a small drop; the 6-7 Dec spike is the planned burn.
-- Fixes visible in the data: none of the 8-14 Dec fixes exist yet (Sonnet workers rule 12 Dec = burn fix 4; quiet-ack hook; 150k compaction trigger; 230k auto fresh start 14 Dec). Sonnet is 4.9% of cost this week ($81 of $1,659), a baseline for the Sonnet-workers fix: November's Sonnet share was 11% ($701 of $6,256), so Sonnet use had in fact fallen going into December. Matches the 12 Dec deck line "the Opus share has climbed while Sonnet fell".
+- Better: tool errors per $1,000 fell (572 on $1,631 = 0.35 per $; November 3,413 on $5,943 = 0.57 per $). Redone jobs stayed tiny.
+- Worse: share of cost in cache rebuilds is 27% (408 calls, $446) vs 17% in November ($1,015 of $5,943). Compaction at a late 303k average.
+- Daily run rate $181/day in the first five days vs November's $198/day (5,943/30): a small drop; the 6-7 Dec spike is the planned burn.
+- Fixes visible in the data: none of the 8-14 Dec fixes exist yet (Sonnet workers rule 12 Dec = burn fix 4; quiet-ack hook; 150k compaction trigger; 230k auto fresh start 14 Dec). Sonnet is 4.9% of cost this week ($81 of $1,631), a baseline for the Sonnet-workers fix: November's Sonnet share was 11% ($698 of $5,943), so Sonnet use had in fact fallen going into December. Matches the 12 Dec deck line "the Opus share has climbed while Sonnet fell".
 - The 17 Nov ruling to stop routine Fable gates (`feedback-gate-cost-fable-sparingly.md`) shows: Fable is $24 here vs $210 in November.
 
 ## Not covered / limits
