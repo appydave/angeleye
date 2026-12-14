@@ -1,7 +1,7 @@
 ---
 type: analysis
 title: 'EOW synthesis: where the money went, which number wins, and the ranked fix list (8-14 Dec 2026)'
-description: 'One morning brief merging waves 1-7: corrected fleet table (M4 + M2, de-duplicated), where the waves disagree and which number wins, a ranked top-10 fix list with owners, and what is proven versus inferred versus not measured.'
+description: 'One morning brief merging waves 1-7 (plus an addendum folding in waves 11-12, added 14 Dec late): corrected fleet table (M4 + M2, de-duplicated), where the waves disagree and which number wins, a ranked top-10 fix list with owners, and what is proven versus inferred versus not measured.'
 tags: [analysis-campaign, eow-burn, synthesis, cost-per-job]
 created: 2026-12-14
 function: content
@@ -145,5 +145,89 @@ Folder: `/Users/davidcruwys/dev/ad/apps/angeleye/analysis/eow-2026-12-14/`
 - [Wave 5: anatomy of the startup floor, with cuts](./wave5-startup-floor.md)
 - [Wave 6: the M2 and the fleet total](./wave6-m2.md)
 - [Wave 7: de-duplicated totals and who asked for Fable](./wave7-dedupe-and-fable.md)
+- Waves 11-12 (added 14 Dec late, folded in at section 6): [11a silent loss, Nov M4](./wave11-silent-loss-2026-11.md) · [11b silent loss, Oct M4](./wave11-silent-loss-2026-10.md) · [11c corrections, M2](./wave11-corrections-m2.md) · [12 silent loss, Dec M2](./wave12-silent-loss-m2.md)
+- Wave 10 (corrections on the M4, quoted in section 6 via wave 11c): [Oct](./wave10-corrections-2026-10.md) · [Nov](./wave10-corrections-2026-11.md) · [Dec](./wave10-corrections-2026-12.md)
 
 **Your move (David):** nothing is urgent. The decisions that carry real money are fixes 1, 3 and 4 (each needs your yes); fixes 2 and 10 need no yes. Sage and Duet audit this in the morning; on 15 Dec re-run waves 1 and 5 to see whether the 230k rule and the diet landed.
+
+---
+
+## 6. Addendum: waves 11-12 (added 14 Dec late)
+
+Written late 14 Dec 2026 Bangkok by an ops-orch worker. Folds in four new files (links in section 5). Numbers come from those files; my own inference is marked **INFERRED**. Sections 1-5 were not edited, except the links.
+
+**Verdict first:** the new waves **confirm the fix list and change no rank.** Silent loss is real on the M4 in Nov and Dec, absent in Oct and on the M2, and it follows **how often a seat compacts and whether it holds finished facts said in conversation**, not context size. On the M2 the cost of quality is review-loop rework, mostly in FliStudio briefs, and the cheapest cure is rules in the standard worker brief.
+
+### 6.1 Silent loss across time and machines
+
+"Silent loss" = a compaction or restart dropped something **finished**, and the seat then told David or Sage something false. Events are ones read in full, not all events.
+
+| Period and machine | Events read           | Real losses                                     | By mechanism (losses / events)                                             | Source            |
+| ------------------ | --------------------- | ----------------------------------------------- | -------------------------------------------------------------------------- | ----------------- |
+| Oct M4             | 42 testable (46 read) | **0** (1 trivial: a pasted line lost on /clear) | manual 0/18; auto 0/23; handover 0/13 silent (2 loud, seat said so itself) | wave 11b          |
+| Nov M4             | 33                    | **2** (6%)                                      | manual 0/11; auto 1/17; fresh start or rebuild 1/5                         | wave 11a          |
+| Dec M4 (wave 4)    | 27                    | **3** (11%)                                     | manual 2/15; auto 1/8; fresh start 0/4                                     | waves 4, 11a, 11b |
+| Dec M2             | 24                    | **0** (0 lost, 0 redone)                        | auto 0/20; manual 0/4; no fresh start has ever run on the M2               | wave 12           |
+
+M4 Oct-Dec together: 5 losses in 102 events (my arithmetic). Rough ranges the files give: Nov 2-20%, Dec 4-29%; zero losses in Oct (42) gives an upper bound of about 7%, and in M2 (24) about 12% (rule of three). **None of the differences is statistically solid** (Oct against Dec about p = 0.06, wave 11b's own estimate).
+
+What the four say together:
+
+- **Loss tracks compaction density, not size.** Nov's biggest contexts (966k, 968k) lost nothing; its one automatic loss was at 224k, the 4th compaction in 22 hours on exec-coord (only 12 of 313 Nov compactions were that dense). Oct's tightest same-seat pair was 49 minutes apart; Dec had 17 compactions in a day on one seat (13 Dec). The M2's 12-compaction run (pass2-build, 12 compactions in 5h54m, 363-380k each) lost nothing.
+- **Loss tracks what the seat holds.** All M4 losses are **finished things said in conversation** (capture B716 in Nov; issue #4887, a Sage exchange and a research deck in Dec). M2 seats are single-job workers from a written brief; their facts are commits, PRs and files (wave 12; **INFERRED**, fits all 24 events, not tested).
+- **A save-first habit is the best-looking protection.** Oct: 21 of 21 manual compactions had an assistant-written checkpoint beforehand, 18 of 21 followed `/appydave:near-compaction`, and 17 of 21 had a typed "Read <checkpoint>. Next: ..." line afterwards. Nov: at least 8 of 11 manual ones had a save step; the one automatic loss had none. Confounded (David picked idle moments), so **INFERRED**.
+- **The shared failure is a stale summary.** The summary is written without seeing the last stretch kept word for word, so it says "not yet" about something already done. Oct 4 of 46 compactions (9%); Nov 3 of 158 items (2%); Dec M4 5 of 23 (22%); **Dec M2 9 of 24 events (38%; 9 of 20 automatic)**. No seat redid finished work because it read the tail or the disk. A trap that has not sprung.
+- **Every rate is a floor.** A dropped fact nobody asks about again looks identical to a clean recovery. The M2 has even less human probing than the M4. Phrase-scan floors: Oct about 1 in 212 compactions; Nov under 1%; Dec M4 about 4 in 429; M2 0 in 107.
+
+New non-loss finding (Oct, wave 11b): 43 of 215 October compactions (20%) were never followed by any assistant turn, 136 (63%) none within an hour; the largest (809k) was paid for and then nothing happened. Pure cost, same as the wave 4 "ceremony with nothing to carry".
+
+### 6.2 Corrections: M2 (wave 11c) against M4 (wave 10)
+
+**Verdict: about the same dollar size, a different animal.** M4 corrections are David telling a leader seat it is wrong; M2 corrections are the system correcting itself (QA seats and orchestrators sending workers back).
+
+| Question                                                                           | M4 (wave 10, as quoted in wave 11c)                                                     | M2 (wave 11c)                                                                                                                            |
+| ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Moments                                                                            | Oct 107, Nov 301, 1-14 Dec 253                                                          | **150** over Oct-14 Dec: 25 David, 125 orchestrator, lead or QA (plus 32 "main moved, rebase" notes)                                     |
+| Cost of the correcting turns / of the windows (turn plus next two; an upper bound) | Dec $81 / $241 (2.4% / 5.7%)                                                            | **$166 / about $344 (2.3% / 4.7%)** of $7,280 M2 main-thread spend                                                                       |
+| Who corrects                                                                       | David, in long leader seats (bruce-boss, exec-coord)                                    | Mostly orchestrators and QA to workers; David typed about 108 turns in 10 weeks, 25 were complaints, 10 of those "which window is this?" |
+| Top classes                                                                        | Dec: wrong assumption 47, ignored a rule 43, too verbose 33, "reported done but not" 30 | Failed gate or fix round 75 (31 hard, 44 soft), stopped too early 20, launch and delivery 19, rules 11, wrong assumption 10              |
+| Top dollars (window)                                                               | ignored a rule $44, reported done but not $39, wrong assumption $34                     | soft fix rounds $136, stopped early $72, hard fail $50                                                                                   |
+| Rate per $1,000 spent                                                              | not given in this form                                                                  | Oct 19.7, Nov 27.2, 1-14 Dec 12.2 (Nov = the FliStudio QA wave)                                                                          |
+
+Top rework drivers on the M2 (**INFERRED** causes; the counts are measured):
+
+1. **FliStudio briefs:** 24 of 391 sessions (6.1%) got a rework message against 21 of 1,169 (1.8%) for all other briefs, 3.4 times. Ten of the 75 rework messages name a defect the M2 worker could not see (M4-only e2e data, paths that exist only on the M2).
+2. **Standing rules missing from the standard worker wrapper:** about 17 events (never kill by pattern; no `npm install` in a live checkout; own-channel data from FliVideo stores; never touch another person's draft). Each arrived as a mid-run correction.
+3. **Stopping at partials:** 20 messages ("carry on") and $72 of window money, about 21% of M2 rework dollars from 6% of the messages.
+4. Minor: long pasted instructions that arrive cut off (6 events); briefs with 8 or more numbered items (5.3% against 1.2%, tiny n).
+
+Cross-machine carry-overs: rules living in a lead's head do not reach a fresh worker; "done" is not a measurement. M2 gates catch the bad "done" cheaply (gate sessions about $2 each); on the M4 David catches it. The M2 rate fell from Nov to Dec while the M4's did not, but the 12 Dec Sonnet default and fewer builders landed in the same fortnight, so no causal claim.
+
+### 6.3 What this does to the ranked fix list (section 3)
+
+**No rank changes.** Nothing in the new waves makes a fix clearly move up or down, so section 3 is not edited. Changes are below.
+
+| Fix (section 3 number)                                                                                                                | Effect                                                                                                                                                                                                  | Why                                                                                                                                                                                                                |
+| ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **11** DONE/FILED ledger plus "grep own transcript before saying no"                                                                  | **Strengthened.** Stays the one fix for real loss; evidence is now 3 Dec + 1 Nov cases across 3 months of M4                                                                                            | Wave 11a: B716 case, seat never searched; same fix as wave 4. Oct's working precedent: near-compaction's "done and ruled out" section (wave 11b)                                                                   |
+| **3** Retire the ceremony / cap repeat compactions                                                                                    | **Strengthened and re-aimed.** The risk signal is "2nd or more compaction in 24 hours on a seat", not context size                                                                                      | Both M4 loss months show it; Nov's 966k contexts were fine. Wave 11a proposes: after the 2nd compaction in 24 hours, fresh-start with a STATE write. I regard this as the same lever as fixes 1-3, not extra money |
+| **1 and 2** idle fresh start; 230k fresh start                                                                                        | **Mildly weakened on safety grounds:** fresh start had 1 loss in 9 events across Nov and Dec (rebuild F1, no save hook) and none in Dec's 4. The hook-forced STATE write is what protects it            | Small n; keep both on                                                                                                                                                                                              |
+| **7** Do not re-ask the standing question                                                                                             | Unchanged (M4 only; the M2 has 0 repeat asks from David, 3 orchestrator re-sends of cut-off messages)                                                                                                   | wave 11c                                                                                                                                                                                                           |
+| **New A** Put the five recurring worker rules in the standard brief wrapper (the one `appynet:remote-claude` writes)                  | **Add** (about 17 events, about $20 of turns; cheap)                                                                                                                                                    | Wave 11c proposal 1                                                                                                                                                                                                |
+| **New B** "M4-only checks" line in every FliStudio brief; run the M4 gate command before reporting done                               | **Add**                                                                                                                                                                                                 | Targets 10 environment-gap events and the 6.1% rate                                                                                                                                                                |
+| **New C** Wrapper line: do not stop at partials; do not wait on a background job beyond N minutes                                     | **Add**                                                                                                                                                                                                 | 20 events, $72 window                                                                                                                                                                                              |
+| **New D** Self-checking "Next Step": post-compaction prime says "the Next Step may already be done; check git log or the queue first" | **Add** (costs nothing)                                                                                                                                                                                 | Wave 12: 9 stale summaries on the M2, all caught by reading the tail                                                                                                                                               |
+| **New E** Rebuild pre-flight: fail loudly if the declared RECAP.md or LEARNED.md is missing; handover brief carries a status stamp    | **Add** (extends fix 11)                                                                                                                                                                                | Wave 11a F2, wave 11b rows 47, 52, 53, 57, 58                                                                                                                                                                      |
+| **New F** Skip the automatic compaction on a seat that is idle and finished                                                           | **Add**, sized as cost only                                                                                                                                                                             | Wave 11b: 43 of 215 Oct compactions never followed by a turn                                                                                                                                                       |
+| Do **not** weaken the gate to cut rework                                                                                              | **Guard**                                                                                                                                                                                               | Wave 11c proposal 6                                                                                                                                                                                                |
+| Section 3 closing line "nothing changes for the M2 from fixes 1-3 and 7"                                                              | **Still true and now also true for loss:** wave 12 says the M2 does not need the M4's compaction rules; spend effort on the M4 seats. M2 levers stay floor, Fable on audits, and its few large sessions | Wave 12 finding 3                                                                                                                                                                                                  |
+
+None of New A-F carries a $/week figure (the waves size them in events and window dollars, not per week), so they are not ranked.
+
+### 6.4 Gaps for this addendum
+
+- **All loss rates are floors** (section 4 stands). Samples were picked by hand and are small: 24 of 107 M2 events read, 33 Nov events, and the Oct 59-event read mixes compactions, /clear and handovers.
+- **October and November were scored with wave 4's method, but by different readers.** Table rows are comparable in shape, not in reader judgement. **INFERRED**.
+- **M2 context:** wave 12 read only the first 2 of 12 events in the pass2-build run; M2 Telegram, phone and subagent files were not read; wave 11c's M2 spend ($7,280) is a main-thread scan (section 1 uses $7,858 with sub-agents).
+- **M2 corrections:** David's typed turns are too few (about 108) to prove that no merged M2 build ever needed his correction.
+- **No new wave checked whether the 230k rule or Bruce's 250k limit worked.** Still for 15 Dec.
