@@ -1,0 +1,782 @@
+{
+  "d62abd95-127a-4834-8190-7054b787e533": {
+    "sample": "A",
+    "agree": false,
+    "role": "RESEARCH",
+    "c01": "RESEARCH",
+    "note": "read by worker (transcript start/end, tools): script label disagreed; reading says RESEARCH"
+  },
+  "dff27757-5132-4435-9f01-e12605621205": {
+    "sample": "TOP",
+    "agree": true,
+    "role": null,
+    "c01": null,
+    "note": "top-15 spend session read by worker (start, prompts, tools, end). "
+  },
+  "2b775355-2337-45e2-8e46-544b0416568b": {
+    "sample": "A",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "6fbdafd2-0eb6-4e1e-95e0-9ea59a857536": {
+    "sample": "C",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "f690a837-a56d-49de-85d9-76f2b9ace603": {
+    "sample": "A",
+    "agree": false,
+    "role": "RESEARCH",
+    "c01": "RESEARCH",
+    "note": "read by worker (transcript start/end, tools): script label disagreed; reading says RESEARCH"
+  },
+  "2bd975c5-a037-4c03-99ea-d294625f1db2": {
+    "sample": "TOP60",
+    "agree": true,
+    "note": "top-60 spend read by worker (start, tools, end): script role judged plausible"
+  },
+  "76a54a14-5a6e-4e23-bbc8-1a228ad582bd": {
+    "sample": "TOP",
+    "agree": true,
+    "role": null,
+    "c01": null,
+    "note": "top-15 spend session read by worker (start, prompts, tools, end). "
+  },
+  "c68d3e23-2d91-4e3e-9ed3-89f37f22d61f": {
+    "sample": "TOP",
+    "agree": false,
+    "role": "RESEARCH",
+    "c01": "RESEARCH",
+    "note": "top-15 spend: brief is an audit + five UX mocks, one-screen answer, no code change allowed; research/design, not build"
+  },
+  "09e36170-6852-4224-9c14-5a7929374040": {
+    "sample": "A",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "859427de-139c-424d-8bfb-66d8c4bae78f": {
+    "sample": "TOP60",
+    "agree": false,
+    "role": "OPS",
+    "c01": "OPERATIONS",
+    "note": "top-60 spend read by worker: coordinator doing browser-driven website content production with Angela"
+  },
+  "827f1d88-82db-460a-b5dd-b506d21bf5eb": {
+    "sample": "A",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "3afda00c-891c-47cd-a78c-acc08146368f": {
+    "sample": "A",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "3efb878d-941a-48f4-ac69-714f67860e05": {
+    "sample": "A",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "b0e2efe8-b1fe-4b87-a760-d994c780acbf": {
+    "sample": "A",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "bc26ffb9-0c64-4f6c-8597-911fbba896ba": {
+    "sample": "A",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "965dc38f-b7fe-4cc1-836f-ad231fd1e0d1": {
+    "sample": "A",
+    "agree": false,
+    "role": "BUILD",
+    "c01": "BUILD",
+    "note": "read by worker (transcript start/end, tools): script label disagreed; reading says BUILD"
+  },
+  "ccfbceb2-65a0-4dea-b371-073a91ff302c": {
+    "sample": "A",
+    "agree": false,
+    "role": "OPS",
+    "c01": "OPERATIONS",
+    "note": "read by worker (transcript start/end, tools): script label disagreed; reading says OPS"
+  },
+  "4b8d5648-9dab-42e0-a58f-af265e6a953c": {
+    "sample": "A",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "62f9cc37-560e-4b7b-a288-5916fc9bf85b": {
+    "sample": "A",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "d30e2469-6e78-44de-9758-814e8971a06e": {
+    "sample": "C",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "a5e70ed7-f23c-465d-873c-34b48eda29f9": {
+    "sample": "A",
+    "agree": false,
+    "role": "TEST_REVIEW",
+    "c01": "REVIEW",
+    "note": "read by worker (transcript start/end, tools): script label disagreed; reading says TEST_REVIEW"
+  },
+  "589a7410-d9d9-46bc-912b-6deb13273779": {
+    "sample": "A",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "05eac12c-3a7f-4c13-b44c-6d433aa94c3b": {
+    "sample": "A",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "35e1b856-3653-4aab-a647-7b37aad7ac72": {
+    "sample": "A",
+    "agree": false,
+    "role": "BUILD",
+    "c01": "BUILD",
+    "note": "read by worker (transcript start/end, tools): script label disagreed; reading says BUILD"
+  },
+  "da431255-ee0d-4e77-ac76-fcad5d9b9975": {
+    "sample": "A",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "67edb251-1b19-4c91-a8a3-be288c7e242c": {
+    "sample": "B",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "1d7d53fb-c1f5-4caa-a6a1-7af6ec5862bf": {
+    "sample": "A",
+    "agree": false,
+    "role": "BUILD",
+    "c01": "BUILD",
+    "note": "read by worker (transcript start/end, tools): script label disagreed; reading says BUILD"
+  },
+  "cd821ef2-852e-411a-8430-e65c247e9f1d": {
+    "sample": "A",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "cab5e29d-e891-4962-a994-70104b47b3ef": {
+    "sample": "A",
+    "agree": false,
+    "role": "OPS",
+    "c01": "OPERATIONS",
+    "note": "read by worker (transcript start/end, tools): script label disagreed; reading says OPS"
+  },
+  "e976fe9e-3cef-4180-b1b9-7519ad799842": {
+    "sample": "B",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "83b80b39-a855-45c9-a0a7-7df29144454c": {
+    "sample": "B",
+    "agree": false,
+    "role": "OPS",
+    "c01": "OPERATIONS",
+    "note": "read by worker (transcript start/end, tools): script label disagreed; reading says OPS"
+  },
+  "44cde4d6-3d25-40d0-9864-89015d1fdf3f": {
+    "sample": "B",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "6cf085db-3a68-4375-9f0b-7aa6bc3952d0": {
+    "sample": "TOP60",
+    "agree": true,
+    "note": "top-60 spend read by worker (start, tools, end): script role judged plausible"
+  },
+  "b2aa078a-d4cc-4877-8861-6297cec0a668": {
+    "sample": "TOP60",
+    "agree": false,
+    "role": "ORCHESTRATE",
+    "c01": "OPERATIONS",
+    "note": "top-60 spend read by worker: hub seat driving the rig gate ladder with David (281 human prompts, 126 artifact calls)"
+  },
+  "0462fedc-c8ee-4fd8-84da-9100f980cfea": {
+    "sample": "B",
+    "agree": false,
+    "role": "KNOWLEDGE",
+    "c01": "KNOWLEDGE",
+    "note": "read by worker (transcript start/end, tools): script label disagreed; reading says KNOWLEDGE"
+  },
+  "b7e1c28a-393e-4c01-acdb-8b1cfdc22939": {
+    "sample": "B",
+    "agree": false,
+    "role": "TEST_REVIEW",
+    "c01": "REVIEW",
+    "note": "read by worker (transcript start/end, tools): script label disagreed; reading says TEST_REVIEW"
+  },
+  "684cd433-e498-480f-922c-08b6ceb38bf1": {
+    "sample": "B",
+    "agree": false,
+    "role": "BUILD",
+    "c01": "BUILD",
+    "note": "read by worker (transcript start/end, tools): script label disagreed; reading says BUILD"
+  },
+  "45f23096-7576-427b-ab73-f4e719e4afa9": {
+    "sample": "TOP",
+    "agree": true,
+    "role": null,
+    "c01": null,
+    "note": "top-15 spend session read by worker (start, prompts, tools, end). "
+  },
+  "38535fc7-c5ff-4f94-b576-13b7e0586e46": {
+    "sample": "TOP",
+    "agree": true,
+    "role": null,
+    "c01": null,
+    "note": "top-15 spend session read by worker (start, prompts, tools, end). "
+  },
+  "1eafd19b-fc1a-4075-95ab-3fe9de72d347": {
+    "sample": "TOP",
+    "agree": true,
+    "role": null,
+    "c01": null,
+    "note": "top-15 spend session read by worker (start, prompts, tools, end). "
+  },
+  "bee9db93-6cf0-4335-9dee-73bdc1ea14ee": {
+    "sample": "B",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "a2e60798-d3d3-4ac4-804c-5d3a643c0467": {
+    "sample": "B",
+    "agree": false,
+    "role": "BUILD",
+    "c01": "BUILD",
+    "note": "read by worker (transcript start/end, tools): script label disagreed; reading says BUILD"
+  },
+  "fe38b168-f59b-4385-a3ec-9166ccbdf87e": {
+    "sample": "B",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "de04c63c-0ec5-4cc4-b8b3-44d022345c2e": {
+    "sample": "B",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "064b2e02-5339-4ddb-8928-99f6484adddc": {
+    "sample": "B",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "d933982c-8a99-4a69-9725-b6b33466f969": {
+    "sample": "B",
+    "agree": false,
+    "role": "PLAN_SKILL",
+    "c01": "PLANNING",
+    "note": "read by worker (transcript start/end, tools): script label disagreed; reading says PLAN_SKILL"
+  },
+  "9e3f5c4e-aca6-49c5-bed7-0bf63a89839c": {
+    "sample": "B",
+    "agree": false,
+    "role": "PLAN_SKILL",
+    "c01": "PLANNING",
+    "note": "read by worker (transcript start/end, tools): script label disagreed; reading says PLAN_SKILL"
+  },
+  "7f65dcac-e055-4faa-938f-be10a6bfbdf0": {
+    "sample": "B",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "ee0e56da-d260-4c2b-9d8a-1a9a26ccaa38": {
+    "sample": "B",
+    "agree": false,
+    "role": "OPS",
+    "c01": "OPERATIONS",
+    "note": "read by worker (transcript start/end, tools): script label disagreed; reading says OPS"
+  },
+  "b536ed20-c217-4f7c-aec9-c7c71ddc40b7": {
+    "sample": "TOP",
+    "agree": true,
+    "role": null,
+    "c01": null,
+    "note": "top-15 spend session read by worker (start, prompts, tools, end). "
+  },
+  "8be937af-6e80-459c-9fcf-a6e05fea17da": {
+    "sample": "TOP",
+    "agree": true,
+    "role": null,
+    "c01": null,
+    "note": "top-15 spend session read by worker (start, prompts, tools, end). "
+  },
+  "a2013966-848b-4b2b-9074-2e4f3b3930ec": {
+    "sample": "B",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "41faf86d-1d78-44b5-a23e-d310756b5808": {
+    "sample": "B",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "ed3d11b6-e354-48f6-8f5a-c1aac969a722": {
+    "sample": "TOP",
+    "agree": true,
+    "role": null,
+    "c01": null,
+    "note": "top-15 spend session read by worker (start, prompts, tools, end). "
+  },
+  "1b359c55-2f20-4502-a5f5-466dd40ee898": {
+    "sample": "TOP60",
+    "agree": true,
+    "note": "top-60 spend read by worker (start, tools, end): script role judged plausible"
+  },
+  "a7a7eaa2-84c7-4666-bf69-ab11f25c7eb0": {
+    "sample": "B",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "bc2d388e-595a-4df4-b59f-c7ff46acaafd": {
+    "sample": "B",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "b5c15d00-719c-49f9-be1a-2ea0a22b7ca1": {
+    "sample": "B",
+    "agree": false,
+    "role": "DEBUG",
+    "c01": "DEBUG",
+    "note": "read by worker (transcript start/end, tools): script label disagreed; reading says DEBUG"
+  },
+  "a3b88fdc-531a-421b-8cda-1f21d078fede": {
+    "sample": "B",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "3e7fa196-0896-4223-a70a-2a2db72e43bb": {
+    "sample": "B",
+    "agree": false,
+    "role": "OPS",
+    "c01": "SYSOPS",
+    "note": "read by worker (transcript start/end, tools): script label disagreed; reading says OPS"
+  },
+  "719c74fd-09c9-4134-88b1-8c46c498381c": {
+    "sample": "B",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "fb68436c-82d4-4336-8a02-b3b7e1c9262c": {
+    "sample": "B",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "28c94e25-0158-4d06-a95e-a0e3b42144f1": {
+    "sample": "C",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "ba5e0e34-5694-4f13-bb4d-ca2ab6e01ebe": {
+    "sample": "B",
+    "agree": false,
+    "role": "PLAN_SKILL",
+    "c01": "PLANNING",
+    "note": "read by worker (transcript start/end, tools): script label disagreed; reading says PLAN_SKILL"
+  },
+  "3edf35db-69ea-4f10-ba20-f8d466a5a9d2": {
+    "sample": "TOP",
+    "agree": true,
+    "role": null,
+    "c01": null,
+    "note": "top-15 spend session read by worker (start, prompts, tools, end). "
+  },
+  "833b9827-cfc6-4df0-a079-031d3c41adbe": {
+    "sample": "B",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "41323403-f45e-4c18-96d0-fac2dbc1765a": {
+    "sample": "B",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "36be0a67-a220-4ccf-bf94-cd7f1814d20a": {
+    "sample": "TOP60",
+    "agree": true,
+    "note": "top-60 spend read by worker (start, tools, end): script role judged plausible"
+  },
+  "d7fa812e-8cb2-40e0-a79c-2591bb48f281": {
+    "sample": "C",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "0fc6e34d-129f-4f1e-ad78-b22f138ce73d": {
+    "sample": "C",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "2852a7d4-19e6-442d-ad47-77169f6bc7cf": {
+    "sample": "C",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "bfd1c3a5-9c14-46da-a495-b98365d5aa4a": {
+    "sample": "C",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "1d2d9c4f-469e-4f58-b9c7-223a8c302cfa": {
+    "sample": "C",
+    "agree": false,
+    "role": "RESEARCH",
+    "c01": "RESEARCH",
+    "note": "read by worker (transcript start/end, tools): script label disagreed; reading says RESEARCH"
+  },
+  "201fe560-e395-4cfe-9d4a-814a43780d1e": {
+    "sample": "C",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "43a7ce95-4e09-47cf-b904-114e87da63c5": {
+    "sample": "C",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "21bce20f-9e81-4884-9732-917667a6292e": {
+    "sample": "C",
+    "agree": false,
+    "role": "BUILD",
+    "c01": "BUILD",
+    "note": "read by worker (transcript start/end, tools): script label disagreed; reading says BUILD"
+  },
+  "f5307d19-5c92-4a12-8117-6c2c3ed3d3e0": {
+    "sample": "C",
+    "agree": false,
+    "role": "OPS",
+    "c01": "SYSOPS",
+    "note": "read by worker (transcript start/end, tools): script label disagreed; reading says OPS"
+  },
+  "13a42496-75f5-4808-be4b-7ffb4864b981": {
+    "sample": "C",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "3551e216-253d-457d-89e5-07cedf0efb0c": {
+    "sample": "C",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "f1e037a7-9b2e-4a89-bb5a-084e8812e22c": {
+    "sample": "C",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "e43a15f4-9739-441a-832c-ca78cc07019e": {
+    "sample": "C",
+    "agree": false,
+    "role": "OPS",
+    "c01": "OPERATIONS",
+    "note": "read by worker (transcript start/end, tools): script label disagreed; reading says OPS"
+  },
+  "7a92577f-5917-4183-b2e9-547c670bc0e1": {
+    "sample": "C",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "4d7cdfa7-ba60-459f-aebf-95252fa58098": {
+    "sample": "C",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "fa921c2d-0dbb-4381-b85f-f59ea7949b7e": {
+    "sample": "C",
+    "agree": false,
+    "role": "OPS",
+    "c01": "OPERATIONS",
+    "note": "read by worker (transcript start/end, tools): script label disagreed; reading says OPS"
+  },
+  "53d2c24d-31ef-4090-960d-e20afd6cb71e": {
+    "sample": "C",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "4d95d659-3a92-4a47-a19b-f0f1dd8524c5": {
+    "sample": "C",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "27c89803-a18f-4315-b3c9-61b92b7dafd2": {
+    "sample": "C",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "a13b1b7b-1a80-4baa-8465-fa1b87f7f02c": {
+    "sample": "C",
+    "agree": false,
+    "role": "RELAY",
+    "c01": "OPERATIONS",
+    "note": "read by worker (transcript start/end, tools): script label disagreed; reading says RELAY"
+  },
+  "4b22b6ce-72b1-4c5c-8e45-18ce215e425c": {
+    "sample": "C",
+    "agree": true,
+    "note": "read by worker: script role label judged plausible"
+  },
+  "032c5f5b-dac5-454c-be72-56fb04782a01": {
+    "sample": "C",
+    "agree": false,
+    "role": "OPS",
+    "c01": "SYSOPS",
+    "note": "read by worker (transcript start/end, tools): script label disagreed; reading says OPS"
+  },
+  "e79ce87f-beb2-4193-ae7f-34f9afeeda3e": {
+    "sample": "C",
+    "agree": false,
+    "role": "OPS",
+    "c01": "OPERATIONS",
+    "note": "read by worker (transcript start/end, tools): script label disagreed; reading says OPS"
+  },
+  "d747e222-0a91-4b09-901b-f1f41ee6d510": {
+    "sample": "C",
+    "agree": false,
+    "role": "OPS",
+    "c01": "OPERATIONS",
+    "note": "read by worker (transcript start/end, tools): script label disagreed; reading says OPS"
+  },
+  "7c6a3726-4270-4e8f-bcf3-baf10a76b63c": {
+    "sample": "TOP",
+    "agree": false,
+    "role": "ORCHESTRATE",
+    "c01": "MIXED",
+    "note": "top-15 spend session read by worker (start, prompts, tools, end). 777 human prompts, 31 compactions, 535 SendMessage: interactive hub for D01 video day, not research"
+  },
+  "31f40d5f-edf1-4fdf-94d7-7172eaf79b83": {
+    "sample": "TOP",
+    "agree": false,
+    "role": "ORCHESTRATE",
+    "c01": "MIXED",
+    "note": "top-15 spend session read by worker (start, prompts, tools, end). agent-a-day hub: 300 human prompts, 326 SendMessage"
+  },
+  "05099979-6711-4ac0-9556-bc7841f22d3e": {
+    "sample": "TOP",
+    "agree": true,
+    "role": null,
+    "c01": null,
+    "note": "top-15 spend session read by worker (start, prompts, tools, end). "
+  },
+  "16a30480-e190-40f6-a157-bb80fee60f59": {
+    "sample": "TOP",
+    "agree": true,
+    "role": null,
+    "c01": null,
+    "note": "top-15 spend session read by worker (start, prompts, tools, end). "
+  },
+  "f73fd5e0-e8b2-40ea-a51a-c97dd7efe8db": {
+    "sample": "TOP60",
+    "agree": true,
+    "note": "top-60 spend read by worker (start, tools, end): script role judged plausible"
+  },
+  "8fcc4167-80ed-40ff-ab7e-1be9c1885afa": {
+    "sample": "TOP60",
+    "agree": true,
+    "note": "top-60 spend read by worker (start, tools, end): script role judged plausible"
+  },
+  "7c7efd2f-0ffb-4306-bf12-632bdf18a885": {
+    "sample": "TOP60",
+    "agree": true,
+    "note": "top-60 spend read by worker (start, tools, end): script role judged plausible"
+  },
+  "4fe48a38-1069-448e-ae6c-8956b1b9273b": {
+    "sample": "TOP60",
+    "agree": true,
+    "note": "top-60 spend read by worker (start, tools, end): script role judged plausible"
+  },
+  "7826f8d4-309c-407d-87e4-660026c791b2": {
+    "sample": "TOP60",
+    "agree": true,
+    "note": "top-60 spend read by worker (start, tools, end): script role judged plausible"
+  },
+  "433b3f0b-b512-46d6-9371-e308bf92908d": {
+    "sample": "TOP60",
+    "agree": true,
+    "note": "top-60 spend read by worker (start, tools, end): script role judged plausible"
+  },
+  "ff28f9c4-6856-4e77-bf2a-6f785027584e": {
+    "sample": "TOP60",
+    "agree": true,
+    "note": "top-60 spend read by worker (start, tools, end): script role judged plausible"
+  },
+  "10c7e3b1-084e-4c7f-8020-bfa7e61fa895": {
+    "sample": "TOP60",
+    "agree": true,
+    "note": "top-60 spend read by worker (start, tools, end): script role judged plausible"
+  },
+  "434da84f-3875-4543-af2c-eb56133614da": {
+    "sample": "TOP60",
+    "agree": true,
+    "note": "top-60 spend read by worker (start, tools, end): script role judged plausible"
+  },
+  "976d8543-9435-4a3d-b2a9-7f4be2374bc6": {
+    "sample": "TOP60",
+    "agree": true,
+    "note": "top-60 spend read by worker (start, tools, end): script role judged plausible"
+  },
+  "fbea776f-39e8-4d4a-b145-a331217b03b8": {
+    "sample": "TOP60",
+    "agree": true,
+    "note": "top-60 spend read by worker (start, tools, end): script role judged plausible"
+  },
+  "75ccf5e8-a49d-48ef-b30f-512b8a9e0da9": {
+    "sample": "TOP60",
+    "agree": true,
+    "note": "top-60 spend read by worker (start, tools, end): script role judged plausible"
+  },
+  "a5d992c6-921e-443a-bba7-ec94b2de962c": {
+    "sample": "TOP60",
+    "agree": true,
+    "note": "top-60 spend read by worker (start, tools, end): script role judged plausible"
+  },
+  "e2af21b9-6d5c-4390-8305-7b480a55b28c": {
+    "sample": "TOP60",
+    "agree": true,
+    "note": "top-60 spend read by worker (start, tools, end): script role judged plausible"
+  },
+  "2ac00460-a409-475b-858f-d0dee0edba01": {
+    "sample": "TOP60",
+    "agree": true,
+    "note": "top-60 spend read by worker (start, tools, end): script role judged plausible"
+  },
+  "d1afe6af-4c9c-4a38-8559-c52bde9c0678": {
+    "sample": "TOP60",
+    "agree": true,
+    "note": "top-60 spend read by worker (start, tools, end): script role judged plausible"
+  },
+  "b320ff6f-1475-4d2f-ab68-3258733ce91c": {
+    "sample": "TOP60",
+    "agree": true,
+    "note": "top-60 spend read by worker (start, tools, end): script role judged plausible"
+  },
+  "e5283d5b-5120-4f6b-a234-286108bfb953": {
+    "sample": "TOP60",
+    "agree": true,
+    "note": "top-60 spend read by worker (start, tools, end): script role judged plausible"
+  },
+  "df61d4a8-4b1e-44e0-bdba-39ed20c093cb": {
+    "sample": "TOP60",
+    "agree": true,
+    "note": "top-60 spend read by worker (start, tools, end): script role judged plausible"
+  },
+  "97c31caf-ec4d-4a49-a863-7f3af0fef33a": {
+    "sample": "TOP60",
+    "agree": true,
+    "note": "top-60 spend read by worker (start, tools, end): script role judged plausible"
+  },
+  "5e81335c-9458-4c63-bd07-204c038c0413": {
+    "sample": "TOP60",
+    "agree": false,
+    "role": "BUILD",
+    "c01": "BUILD",
+    "note": "top-60 spend read by worker: runbook scripts + rig spec (74 edits, split_runbook.py)"
+  },
+  "3ff165a5-655a-4772-b129-907f4367a7f5": {
+    "sample": "TOP60",
+    "agree": false,
+    "role": "KNOWLEDGE",
+    "c01": "KNOWLEDGE",
+    "note": "top-60 spend read by worker: 98 edits, mostly handover/memory/schema docs, findings doc"
+  },
+  "e8da19d4-b03b-4641-8911-62c327603a84": {
+    "sample": "TOP60",
+    "agree": false,
+    "role": "KNOWLEDGE",
+    "c01": "KNOWLEDGE",
+    "note": "top-60 spend read by worker: librarian seat editing brains indexes/rules"
+  },
+  "69fa0c28-8ea7-40b1-8489-0cf1c848a32c": {
+    "sample": "TOP60",
+    "agree": false,
+    "role": "KNOWLEDGE",
+    "c01": "KNOWLEDGE",
+    "note": "top-60 spend read by worker: trip planning saved to the brain (booked flights, e-visa notes)"
+  },
+  "da02a4ad-5acd-496e-ae2c-8f7f5cb4228c": {
+    "sample": "TOP60",
+    "agree": false,
+    "role": "OPS",
+    "c01": "OPERATIONS",
+    "note": "top-60 spend read by worker: video delivery: posts, clipboard, captures ingest"
+  },
+  "5f3beabd-4ebf-44f8-a38b-86a745183c47": {
+    "sample": "TOP60",
+    "agree": true,
+    "note": "top-60 spend read by worker (start, tools, end): script role judged plausible"
+  },
+  "62b99237-611b-4ecb-9f15-a1eba787f0d3": {
+    "sample": "TOP60",
+    "agree": true,
+    "note": "top-60 spend read by worker (start, tools, end): script role judged plausible"
+  },
+  "4cf4daca-8e9a-4220-8dbb-823adb5d7351": {
+    "sample": "TOP60",
+    "agree": true,
+    "note": "top-60 spend read by worker (start, tools, end): script role judged plausible"
+  },
+  "83ecd3b3-7962-4f3f-8688-0bfc284e3990": {
+    "sample": "TOP60",
+    "agree": true,
+    "note": "top-60 spend read by worker (start, tools, end): script role judged plausible"
+  },
+  "cd572de3-1068-42cd-a016-f4368a137ea2": {
+    "sample": "TOP60",
+    "agree": true,
+    "note": "top-60 spend read by worker (start, tools, end): script role judged plausible"
+  },
+  "76fddea0-450c-4c53-8086-1ca42b0b3a38": {
+    "sample": "TOP60",
+    "agree": false,
+    "role": "PLAN_SKILL",
+    "c01": "PLANNING",
+    "note": "top-60 spend read by worker: meetup talk prep decks and structure pages"
+  },
+  "405c742b-3a75-4cb8-8bbb-423ad3e25523": {
+    "sample": "TOP60",
+    "agree": true,
+    "note": "top-60 spend read by worker (start, tools, end): script role judged plausible"
+  },
+  "39a7d6a6-0e11-4259-a6cb-18fce7643aab": {
+    "sample": "TOP60",
+    "agree": true,
+    "note": "top-60 spend read by worker (start, tools, end): script role judged plausible"
+  },
+  "d9678966-c1c8-40fc-a9c1-ca3864c9ac6f": {
+    "sample": "TOP60",
+    "agree": true,
+    "note": "top-60 spend read by worker (start, tools, end): script role judged plausible"
+  },
+  "b1136893-16af-441d-9995-6f520a4a4720": {
+    "sample": "TOP60",
+    "agree": true,
+    "note": "top-60 spend read by worker (start, tools, end): script role judged plausible"
+  },
+  "b856ce6d-c677-4459-8459-89e6418042ca": {
+    "sample": "TOP60",
+    "agree": true,
+    "note": "top-60 spend read by worker (start, tools, end): script role judged plausible"
+  },
+  "8eae8ebd-a092-4789-8ac9-275d84be6ffe": {
+    "sample": "TOP60",
+    "agree": true,
+    "note": "top-60 spend read by worker (start, tools, end): script role judged plausible"
+  },
+  "d523d0ea-8b3e-40e7-8f22-b2a8b4db3340": {
+    "sample": "TOP60",
+    "agree": true,
+    "note": "top-60 spend read by worker (start, tools, end): script role judged plausible"
+  },
+  "93a0c71a-3d17-4249-ba40-1b19ca7d2f7a": {
+    "sample": "TOP60",
+    "agree": true,
+    "note": "top-60 spend read by worker (start, tools, end): script role judged plausible"
+  },
+  "50a67e02-c678-490d-9ba8-de2e37355cc1": {
+    "sample": "TOP60",
+    "agree": true,
+    "note": "top-60 spend read by worker (start, tools, end): script role judged plausible"
+  }
+}
