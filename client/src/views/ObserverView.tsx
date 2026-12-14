@@ -10,6 +10,7 @@ import type {
 } from '@appystack/shared';
 import { SOCKET_EVENTS } from '@appystack/shared';
 import { sessionLabel, statusDot, timeAgo } from '../utils/session-helpers';
+import SessionChainBar from '../components/SessionChainBar';
 
 // Connect once outside component to avoid reconnecting on re-renders
 const socket: Socket<ServerToClientEvents, ClientToServerEvents> = io('/', { path: '/socket.io' });
@@ -935,6 +936,12 @@ export default function ObserverView() {
                 ×
               </button>
             </div>
+            <SessionChainBar
+              sessionId={focusedId}
+              onSelect={(id) => {
+                if (id !== focusedId) handleRowClick(id);
+              }}
+            />
             <div className="overflow-y-auto flex-1 flex flex-col">
               {focusEvents.events.length === 0 && (
                 <div className="px-4 py-3 text-muted-foreground text-xs">No events recorded.</div>
