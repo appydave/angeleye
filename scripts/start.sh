@@ -114,20 +114,6 @@ if [[ -S ".overmind.sock" ]]; then
   rm -f .overmind.sock
 fi
 
-# Open the browser ONCE, only after BOTH the server and the client (vite, :CLIENT_PORT) answer.
-# Skipped when `my-app start` launched us (MY_APP_MANAGED=1): my-app opens the tab itself, and two
-# openers gave David two "This site can't be reached" tabs (15 Dec 2026).
-if [[ -z "${MY_APP_MANAGED:-}" ]]; then
-(
-  for _ in {1..60}; do
-    sleep 1
-    if curl -s -o /dev/null --max-time 2 "http://localhost:${SERVER_PORT}/health" \
-       && curl -s -o /dev/null --max-time 2 "http://localhost:${CLIENT_PORT}/"; then
-      open "http://localhost:${CLIENT_PORT}"
-      break
-    fi
-  done
-) &
-fi
+# Starting never opens a browser tab: David opens AngelEye himself (15 Dec 2026).
 
 overmind start
