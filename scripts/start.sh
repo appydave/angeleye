@@ -64,7 +64,7 @@ if [[ -n "$SERVER_PID" ]]; then
       sleep 0.5
       ;;
     2)
-      open "http://localhost:${CLIENT_PORT}"
+      echo "Already running: http://localhost:${CLIENT_PORT} (start never opens a browser)"
       exit 0
       ;;
     *)
