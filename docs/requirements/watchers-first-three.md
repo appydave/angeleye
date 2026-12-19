@@ -339,7 +339,7 @@ The other 8 watcher ideas; OpenRPC actions for the target apps; a Settings panel
 
 ## 17. Choices for David (also on the last slide of the deck)
 
-1. **Paid API account, yes or no.** Nothing past the gate-only dry run can happen without it. My take: yes, because the ceiling is about A$8 a month and the first real signal (the 34 frustrations) is worth more than that.
+1. **How Haiku runs: on the subscription, or a paid API account.** My take (Bruce, 19 Dec): the subscription, as a trimmed `claude -p --model haiku` call (the 18 Dec decision-models deck https://claude.ai/artifact/5NLUZyc6r5XgqUV5TyeBEY measured about 724 start tokens and 1.1-1.5 s a call). No API key, which matches the standing rule against Anthropic API keys. Load: about 1.4M tokens a day (about 10M a week), roughly 1-2% of the weekly meter; a rough guess, because the meter is not calibrated for Haiku, and the dry run measures it. The paid API account (about A$8 a month, section 11) is the fallback.
 2. **"Is this a go": tell the seat, or only log it.** My take: log only for the first two weeks; the numbers will say whether telling is safe, and AngelEye cannot answer inside the hook anyway.
 3. **First live target: all three at once, or Sage first.** My take: Sage first (W1), because it is a log row that cannot do harm; then the to-do (W2), then Captain's Log (W3).
 
