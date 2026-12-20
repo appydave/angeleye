@@ -102,6 +102,8 @@ export interface AngelEyeEvent {
   // Wave 11 — generic bucket for new event data
   payload?: Record<string, unknown>;
   error?: string;
+  /** PostToolUseFailure only: sha1 (12 chars) of the raw tool_input, for "same call failed again". */
+  input_hash?: string;
 }
 
 export type SessionType =
@@ -341,6 +343,8 @@ export interface RegistryEntry {
   autonomy_ratio?: number; // 0.0-1.0
   session_liveness?: SessionLiveness;
   output_type?: OutputType;
+  /** Nightly watcher verdict (video-idea-outcome). */
+  session_outcome?: 'done' | 'partial' | 'stuck' | 'abandoned';
   // Affinity group references
   group_ids?: string[];
   // Session origin classification
