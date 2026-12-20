@@ -1,4 +1,4 @@
-{"line": "could you please bring up the blasted export screen, I still cannot see it", "cause": "didnt_try"}
-{"line": "if I need to spell out this junk for you one more time", "cause": "said_before_still_not"}
-{"line": "you go on asking me, I have no earthly clue, that was your job to solve", "cause": "landed_on_you"}
-{"line": "why does it say the sync failed? damn, you said it was all running", "cause": "kit_not_working"}
+{"line": "could you please bring up the blasted export screen, I still cannot see it", "cause": "didnt_try", "v1_score": 4}
+{"line": "if I need to spell out this junk for you one more time", "cause": "said_before_still_not", "v1_score": 4}
+{"line": "you go on asking me, I have no earthly clue, that was your job to solve", "cause": "landed_on_you", "v1_score": 3, "known_miss": true}
+{"line": "why does it say the sync failed? damn, you said it was all running", "cause": "kit_not_working", "v1_score": 4}
