@@ -31,6 +31,9 @@ import projectsRouter from './routes/projects.js';
 import diagnosticsRouter from './routes/diagnostics.js';
 import eventsRouter from './routes/events.js';
 import liveSessionsRouter from './routes/live-sessions.js';
+import watchersRouter from './routes/watchers.js';
+import { seedSettings } from './services/watchers/config.js';
+import { startNightly } from './services/watchers/nightly.js';
 import { initAngelEyeDirs } from './services/registry.service.js';
 import { backfillTranscripts } from './services/backfill.service.js';
 import type { ServerToClientEvents, ClientToServerEvents } from '@appystack/shared';
@@ -91,6 +94,7 @@ app.use('/api/git-sync', gitSyncRouter);
 app.use('/api/diagnostics', diagnosticsRouter);
 app.use(eventsRouter);
 app.use(liveSessionsRouter);
+app.use(watchersRouter);
 
 // Serve mockup/dashboard HTML files from monorepo root (no CSP — dev design files)
 const monorepoRoot = join(__dirname, '../..');
@@ -186,6 +190,8 @@ if (!env.isTest && !process.env.VITEST) {
     try {
       await initAngelEyeDirs();
       logger.info('AngelEye dirs initialised');
+      await seedSettings();
+      startNightly();
     } catch (err: unknown) {
       logger.error({ err }, 'Failed to initialise AngelEye dirs');
     }

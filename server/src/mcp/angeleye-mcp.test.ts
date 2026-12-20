@@ -106,6 +106,7 @@ describe('tool listing over a real MCP session', () => {
       'find_events',
       'get_day_conversations',
       'get_session_events',
+      'list_findings',
       'list_sessions',
     ]);
   });
