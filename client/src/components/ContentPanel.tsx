@@ -9,6 +9,7 @@ import CampaignDashboardView from '../views/CampaignDashboardView.js';
 import CampaignInfographicView from '../views/CampaignInfographicView.js';
 import DiagnosticsView from '../views/DiagnosticsView.js';
 import JobsView from '../views/JobsView.js';
+import WatchersView from '../views/WatchersView.js';
 
 const viewMap: Record<string, React.ComponentType> = {
   observer: ObserverView,
@@ -21,6 +22,7 @@ const viewMap: Record<string, React.ComponentType> = {
   infographic: CampaignInfographicView,
   diagnostics: DiagnosticsView,
   jobs: JobsView,
+  watchers: WatchersView,
 };
 
 export default function ContentPanel() {
