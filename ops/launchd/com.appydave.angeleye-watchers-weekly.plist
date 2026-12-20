@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- home: angeleye owner: appy-developer@exec -->
+	<!-- Weekly AngelEye watcher review: scores per watcher + review list (no model calls). Sunday 19:00 Thai. Approved shape: ops-orch qitem-20261220134925. -->
+	<key>Label</key>
+	<string>com.appydave.angeleye-watchers-weekly</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/bin/zsh</string>
+		<string>-c</string>
+		<string>export PATH=/Users/davidcruwys/.nvm/versions/node/v24.24.0/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin; cd /Users/davidcruwys/dev/ad/apps/angeleye &amp;&amp; date -u &amp;&amp; npm run watchers:weekly</string>
+	</array>
+	<key>StartCalendarInterval</key>
+	<dict>
+		<key>Weekday</key>
+		<integer>0</integer>
+		<key>Hour</key>
+		<integer>19</integer>
+		<key>Minute</key>
+		<integer>0</integer>
+	</dict>
+	<key>StandardOutPath</key>
+	<string>/Users/davidcruwys/Library/Logs/angeleye-watchers-weekly.log</string>
+	<key>StandardErrorPath</key>
+	<string>/Users/davidcruwys/Library/Logs/angeleye-watchers-weekly.log</string>
+	<key>RunAtLoad</key>
+	<false/>
+</dict>
+</plist>
