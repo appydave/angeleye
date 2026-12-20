@@ -55,7 +55,8 @@ export const askHaiku: AskModel = (system, input, timeoutMs) =>
   new Promise((resolve, reject) => {
     const env = { ...process.env };
     delete env.ANTHROPIC_API_KEY;
-    delete env.CLAUDECODE;
+    // A server started from inside a Claude session must not hand that session to the child.
+    for (const k of Object.keys(env)) if (/^CLAUDE(CODE|_CODE_|_PID)/.test(k)) delete env[k];
     const child = spawn('claude', [...CLAUDE_ARGS, '--system-prompt', system], {
       cwd: tmpdir(),
       env,

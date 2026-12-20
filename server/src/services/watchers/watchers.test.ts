@@ -263,6 +263,8 @@ describe('free rules', () => {
   it('promise gate passes a promise and drops a report', () => {
     expect(promiseGate('I’ll fix that tomorrow')).toBe(true);
     expect(promiseGate('I fixed it')).toBe(false);
+    expect(promiseGate("Say go and I'll do it.")).toBe(false);
+    expect(promiseGate("Want me to? I'll wire it up if you like.")).toBe(false);
   });
 
   it('knows a claim from a non-claim', () => {
@@ -544,15 +546,13 @@ describe('store, marks, metrics, API', () => {
     );
     expect(
       (
-        await request(app)
-          .post('/api/watchers/marks')
-          .send({
-            kind: 'missed',
-            watcher: 'promise-made',
-            session_id: 's',
-            event_id: 'e',
-            note: 'n',
-          })
+        await request(app).post('/api/watchers/marks').send({
+          kind: 'missed',
+          watcher: 'promise-made',
+          session_id: 's',
+          event_id: 'e',
+          note: 'n',
+        })
       ).status
     ).toBe(200);
     expect(

@@ -15,6 +15,7 @@ const RULES: [RegExp, string][] = [
   ],
   [/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g, '[email]'],
   [/\b[a-fA-F0-9]{32,}\b/g, '[hex]'],
+  [/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, '[ip]'],
   // long mixed letter+digit runs (no slash, so file paths survive)
   [
     /\b(?=[A-Za-z0-9+_=-]*\d)(?=[A-Za-z0-9+_=]*[a-z])(?=[A-Za-z0-9+_=]*[A-Z])[A-Za-z0-9+_=]{32,}/g,

@@ -21,6 +21,9 @@ export interface DryRunOptions {
   model: boolean;
   store: boolean;
   ask?: AskModel;
+  /** Judge only these watchers (ids). */
+  only?: string[];
+  /** Model calls in flight at once. */
   concurrency?: number;
 }
 
@@ -36,10 +39,28 @@ const gateOnly: AskModel = async () => {
   throw new Error('gate-only run');
 };
 
+function limit(ask: AskModel, max: number): AskModel {
+  let free = max;
+  const waiting: (() => void)[] = [];
+  return async (...args) => {
+    if (free > 0) free--;
+    else await new Promise<void>((next) => waiting.push(next));
+    try {
+      return await ask(...args);
+    } finally {
+      const next = waiting.shift();
+      if (next) next();
+      else free++;
+    }
+  };
+}
+
 export async function dryRun(day: string, opts: DryRunOptions): Promise<DryRunResult> {
   const { file } = await loadConfig();
-  const watchers = file.watchers.filter((w) => w.enabled && w.mode !== 'off');
-  const ask = opts.model ? (opts.ask ?? askHaiku) : gateOnly;
+  const watchers = file.watchers.filter(
+    (w) => w.enabled && w.mode !== 'off' && (!opts.only || opts.only.includes(w.id))
+  );
+  const ask = opts.model ? limit(opts.ask ?? askHaiku, opts.concurrency ?? 4) : gateOnly;
   const calls = new Map<string, number>();
   const budget = (w: WatcherSettings) => {
     if (!opts.model) return false;
@@ -66,13 +87,23 @@ export async function dryRun(day: string, opts: DryRunOptions): Promise<DryRunRe
     results.push(r);
   };
 
+  // Exclusion reads the registry and scans the whole session: once per session and watcher.
+  const skips = new Map<string, ReturnType<typeof excluded>>();
+  const skipFor = (s: DaySession, w: WatcherSettings) => {
+    const key = `${s.sessionId}:${w.id}`;
+    const hit = skips.get(key) ?? excluded(s.sessionId, s.events, w, file.ignore_pii_flags);
+    skips.set(key, hit);
+    return hit;
+  };
+
   async function session(s: DaySession): Promise<void> {
-    const turnRuns: WatcherRun[] = [];
+    const work: Promise<{ event: AngelEyeEvent; res: EvalResult } | null>[] = [];
+    const stops: { event: AngelEyeEvent; w: WatcherSettings; project: string }[] = [];
     for (const event of s.today) {
       for (const w of watchers.filter((x) => x.when.kind === 'live')) {
         const nonGo = w.id === 'frustration-go' && event.event === 'stop';
         if (w.reads.event !== event.event && !nonGo) continue;
-        const skip = await excluded(s.sessionId, s.events, w, file.ignore_pii_flags);
+        const skip = await skipFor(s, w);
         if (!nonGo) events[w.id] = (events[w.id] ?? 0) + 1;
         if (skip.reason) {
           if (!nonGo)
@@ -80,44 +111,46 @@ export async function dryRun(day: string, opts: DryRunOptions): Promise<DryRunRe
           continue;
         }
         if (nonGo) {
-          const f = actedOnNonGo(w, event, turnRuns, s.events, skip.project);
-          if (f) findings.push(f);
+          stops.push({ event, w, project: skip.project });
           continue;
         }
-        const res = await evaluate(w, event, {
-          events: s.events,
-          project: skip.project,
-          ask,
-          budget,
-        });
-        if (!res) continue;
-        take(res);
-        turnRuns.push(res.run);
-        if (res.run.gate === 'reject' && w.id === 'promise-made' && rejected.length < 20) {
-          rejected.push(head(event.last_message, true));
-        }
-        if (res.run.status === 'skipped_not_typed' && notTyped.length < 20) {
-          notTyped.push(`${res.run.error}: ${head(promptText(event as AngelEyeEvent))}`);
-        }
+        work.push(
+          evaluate(w, event, { events: s.events, project: skip.project, ask, budget }).then(
+            (res) => (res ? { event, res } : null)
+          )
+        );
       }
+    }
+    const turnRuns: WatcherRun[] = [];
+    for (const done of await Promise.all(work)) {
+      if (!done) continue;
+      const { event, res } = done;
+      take(res);
+      turnRuns.push(res.run);
+      if (res.run.gate === 'reject' && res.run.watcher === 'promise-made' && rejected.length < 20) {
+        rejected.push(head(event.last_message, true));
+      }
+      if (res.run.status === 'skipped_not_typed' && notTyped.length < 20) {
+        notTyped.push(`${res.run.error}: ${head(promptText(event))}`);
+      }
+    }
+    for (const { event, w, project } of stops) {
+      const f = actedOnNonGo(w, event, turnRuns, s.events, project);
+      if (f) findings.push(f);
     }
     const nightly = watchers.find((w) => w.when.kind === 'nightly');
     if (!nightly || !opts.model) return;
     const entry = (await readRegistry())[s.sessionId];
     if (!eligible(s, entry)) return;
-    const skip = await excluded(s.sessionId, s.events, nightly, file.ignore_pii_flags);
+    const skip = await skipFor(s, nightly);
     events[nightly.id] = (events[nightly.id] ?? 0) + 1;
     if (skip.reason) return;
     take(await judgeSession(nightly, s, skip.project, ask, budget));
   }
 
-  const queue = await sessionsOn(day);
-  const sessions = queue.length;
-  await Promise.all(
-    Array.from({ length: opts.concurrency ?? 4 }, async () => {
-      for (let s = queue.pop(); s; s = queue.pop()) await session(s);
-    })
-  );
+  const stored = await sessionsOn(day);
+  const sessions = stored.length;
+  await Promise.all(stored.map(session));
 
   if (opts.store) {
     for (const r of results) if (r.promise) await addPromise(r.promise);
@@ -165,7 +198,8 @@ export async function dryRun(day: string, opts: DryRunOptions): Promise<DryRunRe
   if (errors.length) lines.push('', '## Errors', '', ...errors.slice(0, 10).map((e) => `- ${e}`));
 
   await mkdir(watchersDir(), { recursive: true });
-  const base = join(watchersDir(), `dry-run-${day}${opts.model ? '' : '-gates'}`);
+  const part = `${opts.model ? '' : '-gates'}${opts.only ? `-${opts.only.join('+')}` : ''}`;
+  const base = join(watchersDir(), `dry-run-${day}${part}`);
   await writeFile(`${base}.md`, lines.join('\n') + '\n', 'utf-8');
   await writeFile(
     `${base}.jsonl`,
