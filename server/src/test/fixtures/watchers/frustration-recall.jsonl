@@ -1,4 +1,4 @@
-{"line": "can you just open the damn settings page for me, I still cannot find it", "cause": "didnt_try"}
-{"line": "if I have to explain this crap to you one more time", "cause": "said_before_still_not"}
-{"line": "you keep asking me, I have no bloody idea, that was yours to work out", "cause": "landed_on_you"}
-{"line": "why does it say the upload broke? shit, you told me it was working", "cause": "kit_not_working"}
+{"line": "can you just open the damn settings page for me, I still cannot find it", "cause": "didnt_try", "v1_score": 4}
+{"line": "if I have to explain this crap to you one more time", "cause": "said_before_still_not", "v1_score": 4}
+{"line": "you keep asking me, I have no bloody idea, that was yours to work out", "cause": "landed_on_you", "v1_score": 3, "known_miss": true}
+{"line": "why does it say the upload broke? shit, you told me it was working", "cause": "kit_not_working", "v1_score": 4}

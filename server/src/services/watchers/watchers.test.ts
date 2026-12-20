@@ -664,25 +664,29 @@ describe('default config', () => {
   });
 });
 
-describe('frustration recall fixtures (prompt v2)', () => {
+describe('frustration recall fixtures (scored on real Haiku, prompt v1)', () => {
   const cases = readFileSync(
     new URL('../../test/fixtures/watchers/frustration-recall.jsonl', import.meta.url),
     'utf-8'
   )
     .trim()
     .split('\n')
-    .map((l) => JSON.parse(l) as { line: string; cause: string });
+    .map((l) => JSON.parse(l) as { line: string; v1_score: number; known_miss?: boolean });
 
   it('are four lines that count as typed by David', () => {
     expect(cases).toHaveLength(4);
     for (const c of cases) expect(typedWords(c.line).typed, c.line).toBe(true);
   });
 
-  it('are judged by prompt v2, which draws the 3/4 line by who it is aimed at', async () => {
-    expect(w('frustration-go').prompt_version).toBe(2);
+  it('record what v1 scores below the finding threshold as known misses', () => {
+    const threshold = Number(w('frustration-go').threshold.value);
+    for (const c of cases) expect(Boolean(c.known_miss), c.line).toBe(c.v1_score < threshold);
+  });
+
+  it('keeps the rejected v2 wording out of the live prompt', async () => {
+    expect(w('frustration-go').prompt_version).toBe(1);
     const prompt = await loadPrompt('frustration-go.prompt.md');
-    expect(prompt).toContain('aimed at the AGENT');
-    // the fixtures must stay unseen by the model, or a real run proves nothing
+    expect(prompt).not.toContain('aimed at the AGENT');
     for (const c of cases) expect(prompt).not.toContain(c.line);
   });
 });
