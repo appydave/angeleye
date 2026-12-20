@@ -1,3 +1,5 @@
+import { WATCHER_ARTIFACTS } from '../config/artifacts.js';
+import { ArtifactMenu } from './ArtifactLinks.js';
 import GitSyncPill from './GitSyncPill.js';
 
 export default function Header() {
@@ -18,6 +20,7 @@ export default function Header() {
         </span>
       </span>
       <div className="flex items-center gap-3 ml-auto text-muted-foreground text-sm">
+        <ArtifactMenu title="Spec and help" links={WATCHER_ARTIFACTS} />
         <GitSyncPill />
         <span className="text-xs">v0.1.0</span>
       </div>
