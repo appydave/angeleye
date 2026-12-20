@@ -178,7 +178,9 @@ function cleanupPort(port: number | string): void {
 
 // Start server — skip in test environment to prevent EADDRINUSE when multiple
 // test files import this module. Tests use supertest with app directly.
-if (!env.isTest) {
+// VITEST is checked too: env.ts loads .env with override:true, which replaces vitest's
+// NODE_ENV=test, and cleanupPort() below would then kill the LIVE server.
+if (!env.isTest && !process.env.VITEST) {
   cleanupPort(env.PORT);
   (async () => {
     try {
