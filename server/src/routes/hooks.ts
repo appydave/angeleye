@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Router } from 'express';
 import type { Server } from 'socket.io';
 import type { AngelEyeEvent, AngelEyeEventType } from '@appystack/shared';
@@ -22,6 +23,7 @@ import {
   detectMachineSignalFromCwd,
   canonicalProjectFromCwd,
 } from '../services/session-class.service.js';
+import { observe } from '../services/watchers/runner.js';
 
 /**
  * Record `derived-from` chain parents (e.g. /clear continuations) on the registry.
@@ -291,7 +293,8 @@ export function createHooksRouter(io: Server): Router {
         if (promptText !== undefined) event.prompt = promptText;
       }
 
-      if (eventType === 'tool_use') {
+      // Failures keep the tool name and input too: without them a failed step cannot be named.
+      if (eventType === 'tool_use' || eventType === 'tool_failure') {
         if (typeof body.tool_name === 'string') {
           event.tool = body.tool_name;
         }
@@ -307,6 +310,15 @@ export function createHooksRouter(io: Server): Router {
         if (typeof body.tool_name === 'string') {
           event.tool_summary = summariseTool(body.tool_name, toolInput);
         }
+        if (eventType === 'tool_failure' && body.tool_input !== undefined) {
+          event.input_hash = createHash('sha1')
+            .update(JSON.stringify(body.tool_input))
+            .digest('hex')
+            .slice(0, 12);
+        }
+      }
+
+      if (eventType === 'tool_use') {
         // Claude Code sends `tool_response`, NOT `tool_result` — the old read was wrong from
         // Wave 1 and measured 0/17,108 populated. `tool_response` is usually an object; some
         // tools send a string. Bounded harder than the residual payload because it is the most
@@ -419,6 +431,8 @@ export function createHooksRouter(io: Server): Router {
         auditPayload(hookEventName, eventType, body).catch(() => {});
 
         await writeEvent(event);
+        // Watchers run on their own queue, only once the event is stored. Not awaited.
+        observe(event);
         if (eventType === 'session_start') {
           // Project name: canonicalise harness-hosted sessions (Paperclip, ALS
           // delamain) so they don't accumulate as UUID/hex pseudo-projects.

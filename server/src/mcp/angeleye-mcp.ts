@@ -371,6 +371,42 @@ export function buildServer(): McpServer {
       })
   );
 
+  // ── list_findings ──────────────────────────────────────────────────────────
+  server.registerTool(
+    'list_findings',
+    {
+      title: 'List watcher findings',
+      description:
+        'What the AngelEye watchers noticed: frustration, promises, claims of done with no proof, ' +
+        'questions the agent could have answered itself, spinning, video ideas. Newest first. Read-only.',
+      inputSchema: {
+        watcher: z
+          .enum([
+            'frustration-go',
+            'promise-made',
+            'video-idea-outcome',
+            'done-no-proof',
+            'asked-not-looked',
+            'spinning',
+          ])
+          .optional(),
+        since: z.string().optional().describe('ISO date lower bound'),
+        unmarked: z.boolean().optional().describe('Only findings David has not marked'),
+        limit: z.number().int().min(1).max(500).optional().describe('Default 50'),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    async (args) =>
+      guard(() =>
+        apiGet<{ total: number; findings: unknown[] }>('/api/watchers/findings', {
+          watcher: args.watcher,
+          since: args.since,
+          unmarked: args.unmarked ? 'true' : undefined,
+          limit: args.limit ?? 50,
+        })
+      )
+  );
+
   // ── angeleye_status ─────────────────────────────────────────────────────────
   server.registerTool(
     'angeleye_status',

@@ -835,3 +835,27 @@ describe('hook handler answers before doing its I/O', () => {
     await expect(drainHookQueue()).resolves.toBeUndefined();
   });
 });
+
+describe('POST /hooks/PostToolUseFailure — keeps what failed', () => {
+  it('stores tool name, input summary and an input hash', async () => {
+    await request(app)
+      .post('/hooks/PostToolUseFailure')
+      .send({
+        session_id: 'ses-fail-1',
+        tool_name: 'Bash',
+        tool_use_id: 'toolu_1',
+        tool_input: { command: 'npm run nope' },
+        error: 'Exit code 1: missing script',
+        duration_ms: 12,
+      });
+    const [event] = await readSessionEvents('ses-fail-1');
+    expect(event).toMatchObject({
+      event: 'tool_failure',
+      tool: 'Bash',
+      tool_use_id: 'toolu_1',
+      tool_summary: { command: 'npm run nope' },
+      error: 'Exit code 1: missing script',
+    });
+    expect(event?.input_hash).toMatch(/^[0-9a-f]{12}$/);
+  });
+});
