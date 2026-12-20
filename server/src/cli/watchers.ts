@@ -1,5 +1,5 @@
 /**
- * npm run watchers:dry-run -- <YYYY-MM-DD> [--gates-only] [--store]
+ * npm run watchers:dry-run -- <YYYY-MM-DD> [--gates-only] [--store] [--only=id,id]
  * npm run watchers:weekly
  */
 import { seedSettings, loadConfig } from '../services/watchers/config.js';
@@ -17,6 +17,10 @@ if (command === 'dry-run') {
   const result = await dryRun(day, {
     model: !args.includes('--gates-only'),
     store: args.includes('--store'),
+    only: args
+      .find((a) => a.startsWith('--only='))
+      ?.slice(7)
+      .split(','),
   });
   console.log(`sessions ${result.sessions}, findings ${result.findings.length}`);
   console.log(`report: ${result.reportPath}`);

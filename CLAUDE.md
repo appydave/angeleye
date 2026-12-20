@@ -30,6 +30,10 @@ read `docs/architecture/known-issues.md` first. Highlights as of 2026-08-21:
 
 Diagnostics view at `/diagnostics` in the running app surfaces live counts. Run `npm run audit:registry` to refresh `~/.claude/angeleye/diagnostics-snapshot.json`.
 
+## Watchers
+
+Six watchers judge sessions after each event is stored; settings in `~/.claude/angeleye/watchers.json` (on for the M4 only, push off). See `docs/architecture/watchers.md`. A server started under vitest must never listen or kill a port (`index.ts` checks `VITEST`, because `.env` overrides `NODE_ENV`).
+
 ## 📚 Claude Code Internals — Canonical Documentation
 
 AngelEye reads and writes Claude Code's own data files. Before implementing anything that touches JSONL transcripts, session naming, hooks, or storage layout, check the canonical brain docs first:

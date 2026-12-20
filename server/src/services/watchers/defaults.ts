@@ -28,8 +28,10 @@ function watcher(
 export const DEFAULT_WATCHERS_FILE: WatchersFile = {
   version: 1,
   machine_enabled: { 'm4-mini': true },
-  // generic_base64_secret matches ordinary file paths (35 of 97 sessions on 20 Dec).
-  ignore_pii_flags: ['generic_base64_secret'],
+  // David, 20 Dec: sanitise rather than skip. These four match file paths, commit hashes,
+  // Tailscale IPs and addresses (all redacted before sending) and excluded the 22 longest
+  // sessions, two thirds of the day. Real key types still exclude the session.
+  ignore_pii_flags: ['generic_base64_secret', 'generic_secret', 'email', 'ipv4'],
   watchers: [
     watcher('frustration-go', 'Frustration + is this a go', {
       reads: {
@@ -45,6 +47,7 @@ export const DEFAULT_WATCHERS_FILE: WatchersFile = {
     watcher('promise-made', 'Promise made', {
       reads: { event: 'stop', fields: ['last_message', 'project'], max_chars: 2000 },
       gate: { kind: 'word_check', id: 'promise' },
+      prompt_version: 2,
       threshold: { field: 'confidence', op: '>=', value: 0.8 },
       limits: { max_per_day: 500, daily_cost_cap_usd: 0.2, timeout_ms: 20_000 },
       push: { enabled: false, target: 'todo' },
@@ -58,8 +61,9 @@ export const DEFAULT_WATCHERS_FILE: WatchersFile = {
     watcher('done-no-proof', '"Done" with no proof', {
       reads: { event: 'stop', fields: ['last_message', 'turn.tool_summary'], max_chars: 2000 },
       gate: { kind: 'word_check', id: 'done-claim' },
+      prompt_version: 2,
       threshold: { field: 'confidence', op: '>=', value: 0.8 },
-      limits: { max_per_day: 60, daily_cost_cap_usd: 0.05, timeout_ms: 20_000 },
+      limits: { max_per_day: 200, daily_cost_cap_usd: 0.1, timeout_ms: 20_000 },
     }),
     watcher('asked-not-looked', 'Asked instead of looking', {
       reads: {
@@ -69,7 +73,7 @@ export const DEFAULT_WATCHERS_FILE: WatchersFile = {
       },
       gate: { kind: 'word_check', id: 'question' },
       threshold: { field: 'confidence', op: '>=', value: 0.8 },
-      limits: { max_per_day: 100, daily_cost_cap_usd: 0.05, timeout_ms: 20_000 },
+      limits: { max_per_day: 150, daily_cost_cap_usd: 0.1, timeout_ms: 20_000 },
     }),
     watcher('spinning', 'Spinning', {
       reads: { event: 'tool_failure', fields: ['error', 'tool'], max_chars: 500 },

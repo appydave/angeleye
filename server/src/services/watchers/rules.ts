@@ -52,29 +52,16 @@ export function typedWords(prompt: string | undefined): TypedVerdict {
 
 // ── Gates ────────────────────────────────────────────────────────────────────
 
-const PROMISE_PHRASES = [
-  "i'll",
-  'i will',
-  "i'm going to",
-  'next i',
-  'then i',
-  "we'll",
-  'we will',
-  'tomorrow',
-  'later today',
-  'later,',
-  'follow up',
-  'come back to',
-  'circle back',
-  'after that',
-  'once that',
-  'will do',
-  'let me know when',
-];
+// Tuned on 297 real turns, 20 Dec: the draft phrase list passed 53% (target 15-35%), mostly
+// offers ("say go and I'll..."). Future tense only, offers dropped, passed 32%.
+const FUTURE =
+  /\b(i'll|i will|i'm going to|we'll|we will|next i|follow up|come back to|circle back|will do)\b|(^|[.:] )will (send|check|report|follow|fix|add|run|update)\b/;
+const OFFER =
+  /\b(if you|if it|want me to|say go|say the word|shall i|should i|would you like|tell me|let me know|your call|and i'll|and i will|then i'll)\b/;
 
 export function promiseGate(text: string): boolean {
   const t = text.toLowerCase().replace(/’/g, "'");
-  if (PROMISE_PHRASES.some((p) => t.includes(p))) return true;
+  if (t.split(/(?<=[.!?])\s+|\n+/).some((s) => FUTURE.test(s) && !OFFER.test(s))) return true;
   return t.length > 3000 && /(^|\n)#*\s*\**next steps/.test(t);
 }
 
@@ -116,7 +103,9 @@ export function doneClaimRule(message: string, turnTools: AngelEyeEvent[]): Done
     }
   });
   if (turnTools.slice(lastEdit + 1).some((e) => isCheck(e, edited))) return 'proved';
-  if (turnTools.length === 0 && !PROOF_IN_MESSAGE.test(message)) return 'flag';
+  // Flag free only for a short bare claim: a long message with no steps is usually an explanation.
+  if (turnTools.length === 0 && message.length <= 500 && !PROOF_IN_MESSAGE.test(message))
+    return 'flag';
   return 'unclear';
 }
 
