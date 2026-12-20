@@ -19,6 +19,7 @@ export const navConfig: NavConfig = [
     label: 'Main',
     items: [
       { key: 'observer', label: 'Observer', tier: 'primary' },
+      { key: 'watchers', label: 'Watchers', tier: 'primary' },
       { key: 'organiser', label: 'Organiser', tier: 'primary' },
       { key: 'workflows', label: 'Workflows', tier: 'primary' },
       { key: 'dashboard', label: 'Dashboard', tier: 'primary' },
