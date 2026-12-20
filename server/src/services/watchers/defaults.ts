@@ -40,6 +40,7 @@ export const DEFAULT_WATCHERS_FILE: WatchersFile = {
         context: { previous_agent_message_chars: 600 },
         max_chars: 1500,
       },
+      prompt_version: 2,
       threshold: { field: 'frustration', op: '>=', value: 4 },
       limits: { max_per_day: 400, daily_cost_cap_usd: 0.15, timeout_ms: 20_000 },
       push: { enabled: false, target: 'sage' },
