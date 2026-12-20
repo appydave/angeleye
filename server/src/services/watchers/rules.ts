@@ -1,0 +1,224 @@
+/** Free rules: pure functions, no network, no files. rule_version bumps when these change. */
+import { createHash } from 'node:crypto';
+import type { AngelEyeEvent } from '@appystack/shared';
+
+// ── Who typed it ─────────────────────────────────────────────────────────────
+
+export interface TypedVerdict {
+  typed: boolean;
+  /** Only the words David typed (or the paste, when there is nothing else). */
+  text: string;
+  reason: string;
+}
+
+const MACHINE_START = [
+  '<agent-message',
+  '<teammate-message',
+  '<task-notification',
+  '<system-reminder',
+  '<command-',
+  '<local-command',
+  'This session is being continued',
+  'Session Context:',
+  'Stop hook feedback',
+  '[Request interrupted',
+  'Caveat:',
+];
+const PASTE_BLOCK = /<pasted_content[^>]*>[\s\S]*?(<\/pasted_content[^>]*>|$)/g;
+const SEAT_OPENER = /^(\[?from[ :]|---|\[openrig|openrig|urgent\b|fresh\b|\[?[\w-]+@[\w-]+)/i;
+const SEAT_ADDRESS = /\b[\w-]+@(exec|inner-circle|[\w]+-rig)\b|\brig send\b/i;
+const BRIEF_OPENER = /^You (are|must|will|have)\b/;
+
+export function typedWords(prompt: string | undefined): TypedVerdict {
+  const p = (prompt ?? '').trim();
+  const no = (reason: string): TypedVerdict => ({ typed: false, text: '', reason });
+  if (p.length < 3) return no('too short');
+  if (MACHINE_START.some((m) => p.startsWith(m))) return no('machine message');
+  if (/^\/[\w:-]+(\s+(on|off|\S{0,20}))?$/.test(p)) return no('slash command');
+
+  const outside = p.replace(PASTE_BLOCK, ' ').trim();
+  if (outside !== p) {
+    if (outside.length >= 3) return { typed: true, text: outside, reason: 'words around a paste' };
+    const body = p.replace(/<\/?pasted_content[^>]*>/g, ' ').trim();
+    if (SEAT_OPENER.test(body) || SEAT_ADDRESS.test(body.slice(0, 300)) || BRIEF_OPENER.test(body))
+      return no('paste from a seat');
+    return { typed: true, text: body, reason: 'paste only, not seat-like' };
+  }
+  if (/^(\[from[ :]|From:|---\s*\n)/i.test(p) || /^[\w-]+@[\w-]+\s*[:>]/.test(p))
+    return no('seat message');
+  if (BRIEF_OPENER.test(p)) return no('job brief to a worker');
+  return { typed: true, text: p, reason: 'typed' };
+}
+
+// ── Gates ────────────────────────────────────────────────────────────────────
+
+const PROMISE_PHRASES = [
+  "i'll",
+  'i will',
+  "i'm going to",
+  'next i',
+  'then i',
+  "we'll",
+  'we will',
+  'tomorrow',
+  'later today',
+  'later,',
+  'follow up',
+  'come back to',
+  'circle back',
+  'after that',
+  'once that',
+  'will do',
+  'let me know when',
+];
+
+export function promiseGate(text: string): boolean {
+  const t = text.toLowerCase().replace(/’/g, "'");
+  if (PROMISE_PHRASES.some((p) => t.includes(p))) return true;
+  return t.length > 3000 && /(^|\n)#*\s*\**next steps/.test(t);
+}
+
+const CLAIM =
+  /\b(done|fixed|works|working|complete|completed|shipped|passing|passed|deployed|resolved|verified)\b/i;
+const NOT_CLAIM =
+  /\b(not|isn't|is not|never|cannot|couldn't|could not|unable to|haven't|hasn't|not yet)\b[^.\n]{0,30}\b(done|fixed|working|works|complete|completed|verified|shipped|deployed|resolved|passing)\b/gi;
+
+export function claimsDone(text: string): boolean {
+  return CLAIM.test(text.replace(NOT_CLAIM, ' '));
+}
+
+const PROOF_IN_MESSAGE =
+  /(https?:\/\/|`[^`]+`|```|(^|\s)(~|\.)?\/[\w.-]+\/[\w./-]+|\b[0-9a-f]{7,40}\b|\b\d+\s*(\/\s*\d+\s*)?(tests?|passed|passing)\b)/i;
+
+const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
+const CHECK_COMMAND =
+  /\b(test|vitest|jest|pytest|rspec|build|typecheck|tsc|lint|curl|playwright|screenshot|git (commit|status|diff|log|push)|check)\b/i;
+
+function isCheck(e: AngelEyeEvent, edited: Set<string>): boolean {
+  const tool = e.tool ?? '';
+  const summary = (e.tool_summary ?? {}) as Record<string, unknown>;
+  if (tool === 'Bash') return CHECK_COMMAND.test(String(summary.command ?? ''));
+  if (tool === 'Read') return edited.has(String(summary.file ?? ''));
+  return /screenshot|snapshot|browser_/i.test(tool);
+}
+
+export type DoneVerdict = 'skip' | 'proved' | 'flag' | 'unclear';
+
+/** Spec section 8: claim -> check after last edit -> no tools and no proof -> else ask Haiku. */
+export function doneClaimRule(message: string, turnTools: AngelEyeEvent[]): DoneVerdict {
+  if (!claimsDone(message)) return 'skip';
+  const edited = new Set<string>();
+  let lastEdit = -1;
+  turnTools.forEach((e, i) => {
+    if (e.tool && EDIT_TOOLS.has(e.tool)) {
+      lastEdit = i;
+      edited.add(String((e.tool_summary as Record<string, unknown> | undefined)?.file ?? ''));
+    }
+  });
+  if (turnTools.slice(lastEdit + 1).some((e) => isCheck(e, edited))) return 'proved';
+  if (turnTools.length === 0 && !PROOF_IN_MESSAGE.test(message)) return 'flag';
+  return 'unclear';
+}
+
+export function questionGate(
+  message: string,
+  turnStartTyped: boolean,
+  askedTool: boolean
+): boolean {
+  if (askedTool) return true;
+  return turnStartTyped && message.slice(-600).includes('?');
+}
+
+const MUTATING =
+  /\b(git (commit|push|merge|reset|checkout)|rm|mv|cp|sed -i|npm (install|i)\b|tee)\b|(^|\s)>{1,2}\s/;
+
+/** Did the agent change something after a line that was not a go? Read-only Bash does not count. */
+export function changedSomething(turnTools: AngelEyeEvent[]): boolean {
+  return turnTools.some((e) => {
+    if (e.tool && EDIT_TOOLS.has(e.tool)) return true;
+    const cmd = (e.tool_summary as Record<string, unknown> | undefined)?.command;
+    return e.tool === 'Bash' && MUTATING.test(String(cmd ?? ''));
+  });
+}
+
+// ── Spinning ─────────────────────────────────────────────────────────────────
+
+export function errorSignature(error: string): string {
+  return error
+    .toLowerCase()
+    .replace(/(~|\.{1,2})?\/[^\s:'"]+/g, '<path>')
+    .replace(/\b[0-9a-f]{8}-[0-9a-f-]{27}\b/g, '<id>')
+    .replace(/\b[0-9a-f]{7,}\b/g, '<id>')
+    .replace(/\d+/g, 'N')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 120);
+}
+
+/** An error with almost no text (bare "Exit code 1") says nothing about being stuck. */
+export function hasErrorText(error: string): boolean {
+  return error.replace(/exit code \d+/gi, '').replace(/\W/g, '').length >= 12;
+}
+
+export interface SpinHit {
+  key: string;
+  signature: string;
+  tool: string;
+  count: number;
+  first_at: string;
+  last_at: string;
+  error_head: string;
+}
+
+const isFailure = (e: AngelEyeEvent): boolean =>
+  e.event === 'tool_failure' && e.payload?.is_interrupt !== true && typeof e.error === 'string';
+
+/** Recover tool name and input from the next post_tool_batch (events stored before 20 Dec). */
+function joinTool(e: AngelEyeEvent, events: AngelEyeEvent[]): string {
+  if (e.tool) return e.tool;
+  const head = (e.error ?? '').slice(0, 60);
+  const from = events.indexOf(e);
+  for (const later of events.slice(from + 1, from + 8)) {
+    const calls = later.payload?.tool_calls;
+    if (later.event !== 'post_tool_batch' || !Array.isArray(calls)) continue;
+    const hit = calls.find((c: { tool_response?: unknown }) =>
+      JSON.stringify(c.tool_response ?? '').includes(JSON.stringify(head).slice(1, -1))
+    ) as { tool_name?: string } | undefined;
+    if (hit?.tool_name) return hit.tool_name;
+  }
+  return '';
+}
+
+/**
+ * The spinning finding the event `last` contributes to, or null. Counts failures for the same
+ * agent up to `last`: the 3rd identical error, or the same tool + input failing 3 times.
+ */
+export function spinning(events: AngelEyeEvent[], last: AngelEyeEvent, min = 3): SpinHit | null {
+  if (!isFailure(last) || !hasErrorText(last.error as string)) return null;
+  const upto = events.slice(0, events.findIndex((e) => e.id === last.id) + 1);
+  const mine = upto.filter((e) => isFailure(e) && e.agent_id === last.agent_id);
+  const signature = errorSignature(last.error as string);
+  let matches = mine.filter((e) => errorSignature(e.error as string) === signature);
+  let key = signature;
+  if (last.input_hash) {
+    const sameCall = mine.filter((e) => e.input_hash === last.input_hash && e.tool === last.tool);
+    if (sameCall.length > matches.length) {
+      matches = sameCall;
+      key = `${last.tool}:${last.input_hash}`;
+    }
+  }
+  const first = matches[0];
+  if (!first || matches.length < min) return null;
+  return {
+    key: createHash('sha1')
+      .update(`${last.agent_id ?? 'main'}|${key}`)
+      .digest('hex')
+      .slice(0, 10),
+    signature,
+    tool: joinTool(last, events),
+    count: matches.length,
+    first_at: first.ts,
+    last_at: last.ts,
+    error_head: (last.error as string).replace(/\s+/g, ' ').split(' ').slice(0, 20).join(' '),
+  };
+}

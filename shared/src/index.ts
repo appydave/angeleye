@@ -49,3 +49,20 @@ export type {
   EnrichmentPass,
   EnrichmentLogEntry,
 } from './angeleye.js';
+export type {
+  WatcherId,
+  WatcherMode,
+  WatcherSettings,
+  WatchersFile,
+  WatcherMark,
+  Finding,
+  PromiseState,
+  PromiseRecord,
+  WatcherRun,
+  RunStatus,
+  WatcherMetrics,
+  WatcherStatus,
+  WatchersOverview,
+  FindingsCount,
+  ArtifactLink,
+} from './watchers.js';
