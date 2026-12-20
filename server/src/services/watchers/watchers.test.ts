@@ -51,6 +51,7 @@ import {
 import { countNew, metrics } from './views.js';
 import { nightlyIfDue, runNightly } from './nightly.js';
 import { dryRun } from './dry-run.js';
+import { loadPrompt } from './evaluate.js';
 import { reviewRows, weekly, isoWeek } from './weekly.js';
 
 const FIXTURE = readFileSync(
@@ -660,5 +661,28 @@ describe('default config', () => {
     expect((await loadConfig()).file.watchers).toEqual([]);
     await addPromise({ id: 'x', created_at: '2026', updated_at: '2026' } as never);
     expect(await readPromises()).toHaveLength(1);
+  });
+});
+
+describe('frustration recall fixtures (prompt v2)', () => {
+  const cases = readFileSync(
+    new URL('../../test/fixtures/watchers/frustration-recall.jsonl', import.meta.url),
+    'utf-8'
+  )
+    .trim()
+    .split('\n')
+    .map((l) => JSON.parse(l) as { line: string; cause: string });
+
+  it('are four lines that count as typed by David', () => {
+    expect(cases).toHaveLength(4);
+    for (const c of cases) expect(typedWords(c.line).typed, c.line).toBe(true);
+  });
+
+  it('are judged by prompt v2, which draws the 3/4 line by who it is aimed at', async () => {
+    expect(w('frustration-go').prompt_version).toBe(2);
+    const prompt = await loadPrompt('frustration-go.prompt.md');
+    expect(prompt).toContain('aimed at the AGENT');
+    // the fixtures must stay unseen by the model, or a real run proves nothing
+    for (const c of cases) expect(prompt).not.toContain(c.line);
   });
 });
