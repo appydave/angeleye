@@ -3,7 +3,9 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Finding, WatcherRun } from '@appystack/shared';
 import { loadConfig, watchersDir } from './config.js';
-import { localDay, readFindings, readMissed, readRuns } from './store.js';
+import { viewFindings } from './dedupe.js';
+import { closePromises, keptRate } from './promises-close.js';
+import { localDay, readFindings, readMissed, readPromises, readRuns } from './store.js';
 
 const DAY_MS = 86_400_000;
 
@@ -34,7 +36,8 @@ export function reviewRows(findings: Finding[], max = 20): Finding[] {
 export async function weekly(now = new Date()) {
   const since = now.getTime() - 7 * DAY_MS;
   const { file } = await loadConfig();
-  const all = await readFindings();
+  const closed = await closePromises({ now });
+  const all = (await viewFindings(await readFindings())).findings;
   const findings = all.filter((f) => Date.parse(f.ts) >= since);
   const missed = (await readMissed()).filter((m) => Date.parse(m.ts) >= since);
   const runs: WatcherRun[] = [];
@@ -89,6 +92,7 @@ export async function weekly(now = new Date()) {
       .filter((w) => w.score !== null && w.score < 0.5 && w.right + w.wrong >= 6)
       .map((w) => w.id),
     fixtures_added: all.filter((f) => f.mark).length,
+    promises: { ...keptRate(await readPromises()), closed_this_run: closed },
   };
   const review = reviewRows(findings);
   const notFlagged = recent.filter((r) => r.status === 'ok' && !r.fired && r.answer).slice(-5);

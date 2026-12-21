@@ -152,6 +152,34 @@ export default function WatchersView() {
             {e}
           </div>
         ))}
+        {overview?.alerts && overview.alerts.length > 0 && (
+          <section
+            aria-label="Alerts"
+            data-testid="watcher-alerts"
+            className="rounded border border-destructive bg-card px-3 py-2"
+          >
+            <h2 className="font-bebas text-xl tracking-wider text-destructive">
+              Alerts · {overview.alerts.length} frustration{' '}
+              {overview.alerts.length === 1 ? 'finding' : 'findings'} scoring 4 or more
+            </h2>
+            <ul className="mt-1 space-y-1">
+              {overview.alerts.slice(0, 5).map((a) => (
+                <li key={a.id} className="text-sm text-foreground break-words">
+                  <span className="font-mono text-[11px] text-muted-foreground">
+                    {new Date(a.ts).toLocaleString('en-GB', {
+                      day: '2-digit',
+                      month: 'short',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </span>{' '}
+                  {a.summary} · {a.project}
+                  {a.evidence ? ` · “${a.evidence}”` : ''}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         <ArtifactLinks title="Spec and help" links={WATCHER_ARTIFACTS} />
         <div className="grid gap-3 grid-cols-1 lg:grid-cols-2 xl:grid-cols-3">
           {overview?.watchers.map((w) => (
@@ -180,6 +208,12 @@ export default function WatchersView() {
               </button>
             ))}
             <span className="text-xs text-muted-foreground">{shown.length}</span>
+            {overview?.noise_folded && overview.noise_folded.raw > overview.noise_folded.shown && (
+              <span className="text-[11px] text-muted-foreground">
+                ({overview.noise_folded.duplicates} repeats and {overview.noise_folded.quoted_notes}{' '}
+                quoted notes folded away)
+              </span>
+            )}
           </div>
           {shown.length === 0 && (
             <p className="mt-2 text-sm text-muted-foreground">Nothing found in this range.</p>
@@ -202,6 +236,7 @@ export default function WatchersView() {
                   <span className="block text-sm text-foreground break-words">{f.summary}</span>
                   <span className="block text-xs text-muted-foreground break-words">
                     {title(f.watcher)} · {f.project} · {f.session_id.slice(0, 8)} · {f.decided_by}
+                    {f.repeats && f.repeats > 1 ? ` · seen ${f.repeats}×` : ''}
                     {f.evidence ? ` · “${f.evidence}”` : ''}
                   </span>
                 </span>
