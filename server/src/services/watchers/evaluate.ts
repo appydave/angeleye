@@ -19,7 +19,9 @@ import {
   doneClaimRule,
   promiseGate,
   questionGate,
+  quotedNote,
   spinning,
+  textKey,
   typedWords,
 } from './rules.js';
 import { parseAnswer, type ModelWatcherId } from './answers.js';
@@ -41,6 +43,9 @@ export interface EvalResult {
   promise?: PromiseRecord;
   lineChars?: number;
 }
+
+/** frustration-go findings at or above this score are flagged `alert` (never pushed). */
+export const ALERT_SCORE = 4;
 
 const words = (text: string, n: number) =>
   text.replace(/\s+/g, ' ').trim().split(' ').slice(0, n).join(' ');
@@ -75,8 +80,10 @@ export function finding(
   e: AngelEyeEvent,
   project: string,
   f: Pick<Finding, 'summary' | 'evidence' | 'answer' | 'confidence' | 'decided_by'> &
-    Partial<Pick<Finding, 'id' | 'kind'>>
+    Partial<Pick<Finding, 'id' | 'kind'>> & { text?: string }
 ): Finding {
+  const { text, ...rest } = f;
+  const alert = w.id === 'frustration-go' && Number(f.answer?.frustration) >= ALERT_SCORE;
   return {
     id: `${w.id}:${e.session_id}:${e.id}`,
     ts: e.ts,
@@ -90,7 +97,9 @@ export function finding(
     marked_at: null,
     mark_note: null,
     pushed: false,
-    ...f,
+    ...(text ? { text_key: textKey(text), msg_len: text.length } : {}),
+    ...(alert ? { alert: true } : {}),
+    ...rest,
     summary: redact(words(f.summary, 20)),
     evidence: redact(words(f.evidence, 12)),
   };
@@ -217,6 +226,7 @@ export async function evaluate(
           answer: a,
           confidence: 1,
           decided_by: 'haiku',
+          text: who.text,
         })
       );
     }
@@ -226,6 +236,17 @@ export async function evaluate(
   const message = e.last_message ?? '';
   if (!message) return null;
   const tools = turnTools(upto, e);
+
+  // A relayed or pasted note is not the agent's own claim or promise.
+  if (w.id === 'promise-made' || w.id === 'done-no-proof') {
+    const quoted = quotedNote(message);
+    if (quoted) {
+      run.gate = 'reject';
+      run.status = 'skipped_gate';
+      run.error = `quoted note: ${quoted}`;
+      return out;
+    }
+  }
 
   if (w.id === 'promise-made') {
     if (!promiseGate(message)) {
@@ -263,6 +284,7 @@ export async function evaluate(
           answer: { ...a, promise_id: out.promise.id },
           confidence: Number(a.confidence),
           decided_by: 'haiku',
+          text: message,
         })
       );
     }
@@ -288,6 +310,7 @@ export async function evaluate(
           answer: { claim: redact(claim), proof: 'none' },
           confidence: 1,
           decided_by: 'free',
+          text: message,
         })
       );
       return out;
@@ -308,6 +331,7 @@ export async function evaluate(
           answer: a,
           confidence: Number(a.confidence),
           decided_by: 'haiku',
+          text: message,
         })
       );
     }
@@ -346,6 +370,7 @@ export async function evaluate(
           answer: a,
           confidence: Number(a.confidence),
           decided_by: 'haiku',
+          text: message,
         })
       );
     }

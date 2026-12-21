@@ -31,7 +31,10 @@ import {
   doneClaimRule,
   errorSignature,
   promiseGate,
+  quotedNote,
+  seatName,
   spinning,
+  textKey,
   typedWords,
 } from './rules.js';
 import { parseAnswer } from './answers.js';
@@ -51,7 +54,10 @@ import {
 import { countNew, metrics } from './views.js';
 import { nightlyIfDue, runNightly } from './nightly.js';
 import { dryRun } from './dry-run.js';
-import { loadPrompt } from './evaluate.js';
+import { baseRun, evaluate, finding, loadPrompt } from './evaluate.js';
+import { allSessionEvents, dedupeFindings, viewFindings, _clearEnrichCache } from './dedupe.js';
+import { closePromises, dueAt, keptRate, keyTerms, showsDone } from './promises-close.js';
+import { excluded, record } from './runner.js';
 import { reviewRows, weekly, isoWeek } from './weekly.js';
 
 const FIXTURE = readFileSync(
@@ -560,9 +566,15 @@ describe('store, marks, metrics, API', () => {
       (await request(app).get('/api/watchers/findings?unmarked=true&watcher=promise-made')).body
         .data.total
     ).toBe(0);
-    expect((await request(app).get('/api/watchers/findings/count')).body.data.new).toBeGreaterThan(
-      0
-    );
+    // "New" means under 24 h old, and the fixture is dated: pin the clock next to it.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse(FIXTURE[0]!.ts) + 3_600_000 });
+    try {
+      expect(
+        (await request(app).get('/api/watchers/findings/count')).body.data.new
+      ).toBeGreaterThan(0);
+    } finally {
+      vi.useRealTimers();
+    }
     expect(
       (await request(app).get(`/api/watchers/runs?date=${DAY}`)).body.data.runs.length
     ).toBeGreaterThan(0);
@@ -688,5 +700,335 @@ describe('frustration recall fixtures (scored on real Haiku, prompt v1)', () => 
     const prompt = await loadPrompt('frustration-go.prompt.md');
     expect(prompt).not.toContain('aimed at the AGENT');
     for (const c of cases) expect(prompt).not.toContain(c.line);
+  });
+});
+
+describe('noise fixes (22 Dec)', () => {
+  const app = express();
+  app.use(express.json());
+  app.use(watchersRouter);
+  const base = (over: Partial<Finding>): Finding =>
+    ({
+      id: 'x',
+      ts: '2026-12-21T01:00:00.000Z',
+      watcher: 'done-no-proof',
+      session_id: 's1',
+      event_id: 'e1',
+      project: 'brains',
+      summary: 's',
+      evidence: '',
+      answer: {},
+      mark: null,
+      marked_at: null,
+      mark_note: null,
+      ...over,
+    }) as Finding;
+  const stopEvent = (
+    id: string,
+    session: string,
+    message: string,
+    ts = '2026-12-21T01:00:00.000Z'
+  ) =>
+    ({
+      id,
+      session_id: session,
+      ts,
+      source: 'hook',
+      event: 'stop',
+      cwd: '/Users/x/dev/ad/brains',
+      last_message: message,
+    }) as AngelEyeEvent;
+  const bash = (id: string, session: string, seat: string) =>
+    ({
+      id,
+      session_id: session,
+      ts: '2026-12-21T00:00:00.000Z',
+      source: 'hook',
+      event: 'tool_use',
+      tool: 'Bash',
+      tool_summary: { command: `OPENRIG_SESSION_NAME=${seat} rig queue list` },
+    }) as AngelEyeEvent;
+
+  it('1. folds the same text in a session, and a long relayed text across sessions', () => {
+    const k = textKey('Sage now posts only to the new outbox.');
+    const rows = [
+      base({ id: 'a', ts: '2026-12-21T01:00:00.000Z', text_key: k, msg_len: 40 }),
+      base({ id: 'b', ts: '2026-12-21T02:00:00.000Z', text_key: k, msg_len: 40 }),
+      base({ id: 'c', ts: '2026-12-21T03:00:00.000Z', text_key: k, msg_len: 40, session_id: 's2' }),
+      base({
+        id: 'd',
+        ts: '2026-12-21T04:00:00.000Z',
+        text_key: 'long',
+        msg_len: 900,
+        session_id: 's3',
+      }),
+      base({
+        id: 'e',
+        ts: '2026-12-21T05:00:00.000Z',
+        text_key: 'long',
+        msg_len: 900,
+        session_id: 's4',
+      }),
+    ];
+    const out = dedupeFindings(rows);
+    // a+b fold (same session); c stays (short text, other session); d+e fold (long text)
+    expect(out.map((f) => f.id).sort()).toEqual(['a', 'c', 'd']);
+    expect(out.find((f) => f.id === 'a')?.repeats).toBe(2);
+    expect(out.find((f) => f.id === 'd')?.repeats).toBe(2);
+  });
+
+  it('1. folds a repeat by evidence text, and keeps a mark from a folded row', () => {
+    const out = dedupeFindings([
+      base({ id: 'a', evidence: 'Sage now posts only to new outbox' }),
+      base({
+        id: 'b',
+        ts: '2026-12-21T02:00:00.000Z',
+        evidence: 'sage NOW posts only to new outbox!',
+        mark: 'wrong',
+      }),
+    ]);
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ id: 'a', mark: 'wrong', repeats: 2 });
+  });
+
+  it('1. writes a repeat poll of the same text once, store stays append-only', async () => {
+    const dnp = w('done-no-proof');
+    const text = 'Done: shipped it. '.repeat(20);
+    for (const [i, session] of ['s1', 's1', 's2'].entries()) {
+      const e = stopEvent(`ev${i}`, session, text);
+      const f = finding(dnp, e, 'brains', {
+        summary: 'Claimed done, no proof',
+        evidence: `claim ${i}`,
+        answer: {},
+        confidence: 1,
+        decided_by: 'haiku',
+        text,
+      });
+      await record(dnp, { run: baseRun(dnp, e), findings: [f] });
+    }
+    expect(await readFindings()).toHaveLength(1);
+    const runs = await readRuns(localDay('2026-12-21T01:00:00.000Z'));
+    expect(runs.map((r) => r.sink_status)).toEqual(['ok', 'duplicate', 'duplicate']);
+  });
+
+  it("2. knows a quoted note from the agent's own words", () => {
+    expect(quotedNote('{"ok": true, "notes": [{"heading": "x"}]}')).toBe('json payload');
+    expect(quotedNote('From: bruce-boss@exec\nDone: it works')).toBe('relayed message');
+    expect(quotedNote('<pasted_content id="1">fixed and verified</pasted_content>')).toBe(
+      'relayed message'
+    );
+    expect(quotedNote('Here is the note:\n<pasted_content>all done</pasted_content>')).toBe(
+      'pasted block'
+    );
+    expect(quotedNote('2026-12-20 21:10 · FOR BRUCE: learning loop\nall done')).toBe('sage note');
+    expect(quotedNote('> It is done and passing.\n> Fixed.')).toBe('quoted block');
+    expect(quotedNote('I fixed it and the tests pass.')).toBeNull();
+    expect(quotedNote('Fresh start done. All 12 tests pass.')).toBeNull();
+  });
+
+  it('2. done-no-proof and promise-made skip a quoted note and never ask the model', async () => {
+    for (const id of ['done-no-proof', 'promise-made']) {
+      const note = 'From: sage@exec\nAll done and verified. I will send the report tomorrow.';
+      const e = stopEvent('q1', 'sq', note);
+      fakeAsk.mockClear();
+      const res = await evaluate(w(id), e, {
+        events: [e],
+        project: 'brains',
+        ask: fakeAsk,
+        budget: () => true,
+      });
+      expect(res?.findings).toEqual([]);
+      expect(res?.run).toMatchObject({
+        status: 'skipped_gate',
+        error: 'quoted note: relayed message',
+      });
+      expect(fakeAsk).not.toHaveBeenCalled();
+    }
+  });
+
+  it('3. recovers the seat name from its own commands and uses it for "brains"', async () => {
+    const evs = [
+      bash('b1', 'sx', 'bruce-boss@exec'),
+      bash('b2', 'sx', 'bruce-boss@exec'),
+      bash('b3', 'sx', 'ops-orch@exec'),
+    ];
+    expect(seatName(evs)).toBe('bruce-boss@exec');
+    expect(seatName([bash('b4', 'sy', 'ops-orch@exec')])).toBeNull(); // one mention: not trusted
+    const r = await excluded('sx', [...evs, stopEvent('z', 'sx', 'hello')], w('done-no-proof'), []);
+    expect(r.project).toBe('bruce-boss@exec');
+  });
+
+  it('3. relabels old "brains" findings from the session events, no rewrite', async () => {
+    _clearEnrichCache();
+    for (const e of [bash('b1', 'sv', 'ops-orch@exec'), bash('b2', 'sv', 'ops-orch@exec')])
+      await writeEvent(e);
+    const old = base({
+      id: 'old1',
+      session_id: 'sv',
+      event_id: 'nope',
+      project: 'brains',
+      watcher: 'promise-made',
+    });
+    await saveFinding(old);
+    const { findings } = await viewFindings(await readFindings());
+    expect(findings[0]).toMatchObject({ project: 'ops-orch@exec', seat: 'ops-orch@exec' });
+    expect((await readFindings())[0]?.project).toBe('brains');
+  });
+
+  it('3. reads a session split across the live file and the archive', async () => {
+    const early = bash('arc1', 'sa', 'ops-orch@exec');
+    await mkdir(join(dir, 'archive'), { recursive: true });
+    await writeFile(join(dir, 'archive', 'session-sa.jsonl'), JSON.stringify(early) + '\n');
+    await writeEvent(bash('arc2', 'sa', 'ops-orch@exec'));
+    const all = await allSessionEvents('sa');
+    expect(all.map((e) => e.id).sort()).toEqual(['arc1', 'arc2']);
+    expect(seatName(all)).toBe('ops-orch@exec');
+    expect(await allSessionEvents('missing')).toEqual([]);
+  });
+
+  it('2+1. old rows made from a quoted note are hidden and repeats folded in the API', async () => {
+    _clearEnrichCache();
+    const note = '{"ok": true, "notes": [{"heading": "x", "body": "done and fixed"}]}'.padEnd(
+      300,
+      ' '
+    );
+    await writeEvent(stopEvent('n1', 'sn', note));
+    await writeEvent(stopEvent('n2', 'sn', 'I fixed it. Done.'));
+    await saveFinding(
+      base({ id: 'f-note', session_id: 'sn', event_id: 'n1', evidence: 'note claim' })
+    );
+    await saveFinding(
+      base({ id: 'f-a', session_id: 'sn', event_id: 'n2', evidence: 'fixed it done' })
+    );
+    await saveFinding(
+      base({
+        id: 'f-b',
+        ts: '2026-12-21T02:00:00.000Z',
+        session_id: 'sn',
+        event_id: 'n2',
+        evidence: 'Fixed it, done!',
+      })
+    );
+    const res = await request(app).get('/api/watchers/findings').expect(200);
+    expect(res.body.data).toMatchObject({
+      total: 1,
+      raw_total: 3,
+      duplicates_folded: 1,
+      quoted_notes_hidden: 1,
+    });
+  });
+
+  it('4. closes due promises: kept on evidence, broken a day late, others untouched', async () => {
+    const rigs = join(dir, 'rigs');
+    await mkdir(join(rigs, 'coord'), { recursive: true });
+    await writeFile(join(rigs, 'fix-watch.md'), 'nothing here\n');
+    const now = new Date();
+    const days = (n: number) => new Date(now.getTime() - n * 86_400_000).toISOString();
+    const mkp = (id: string, what: string, created: string, over = {}) => ({
+      id,
+      what,
+      when: 'tomorrow',
+      who: 'agent',
+      project: 'brains',
+      session_id: 'sp',
+      event_id: 'ep',
+      state: 'open' as const,
+      note: null,
+      created_at: created,
+      updated_at: created,
+      ...over,
+    });
+    await addPromise(mkp('prm-kept', 'send Sage routing notes to fli-developer', days(5)));
+    await addPromise(mkp('prm-broken', 'rotate the zebra cluster credentials', days(5)));
+    await addPromise(mkp('prm-new', 'check the quokka dashboards later', days(0)));
+    await addPromise(
+      mkp('prm-done', 'already dropped promise about wombats', days(6), { state: 'dropped' })
+    );
+    await writeFile(
+      join(rigs, 'coord', 'STATE.md'),
+      'Done: sent Sage routing notes to fli-developer.\n'
+    );
+    const events = async () => [
+      bash('p1', 'sp', 'bruce-boss@exec'),
+      bash('p2', 'sp', 'bruce-boss@exec'),
+    ];
+    const result = await closePromises({ now, rigsDir: rigs, sessionEvents: events });
+    expect(result).toMatchObject({ checked: 3, kept: 1, broken: 1, not_due: 1 });
+    const state = Object.fromEntries((await readPromises()).map((p) => [p.id, p.state]));
+    expect(state).toEqual({
+      'prm-kept': 'kept',
+      'prm-broken': 'broken',
+      'prm-new': 'open',
+      'prm-done': 'dropped',
+    });
+    expect((await readPromises()).find((p) => p.id === 'prm-kept')?.note).toContain(
+      'seat STATE.md'
+    );
+    // a second pass changes nothing
+    expect(await closePromises({ now, rigsDir: rigs, sessionEvents: events })).toMatchObject({
+      checked: 1,
+      kept: 0,
+      broken: 0,
+    });
+    expect(keptRate(await readPromises())).toEqual({ due: 2, kept: 1, rate: 0.5 });
+  });
+
+  it('4. due dates, key words and the done test', () => {
+    expect(dueAt({ when: 'later', created_at: '2026-12-20T10:00:00.000Z' }).toISOString()).toBe(
+      '2026-12-21T10:00:00.000Z'
+    );
+    expect(dueAt({ when: 'tomorrow', created_at: '2026-12-20T10:00:00' }).getDate()).toBe(22);
+    expect(keyTerms('check the M2 nightly log for gaps_publish')).toContain('nightly');
+    expect(
+      showsDone(
+        'checked the nightly log, gaps_publish pushed',
+        keyTerms('check nightly log gaps_publish')
+      )
+    ).toBe(true);
+    expect(
+      showsDone(
+        'nightly log gaps_publish is still pending',
+        keyTerms('check nightly log gaps_publish')
+      )
+    ).toBe(false);
+  });
+
+  it('4. weekly report carries the kept rate of due promises', async () => {
+    await addPromise({
+      id: 'prm-w',
+      what: 'x',
+      when: 'later',
+      who: 'agent',
+      project: 'p',
+      session_id: 's',
+      event_id: 'e',
+      state: 'kept',
+      note: null,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    });
+    const { report } = await weekly();
+    expect(report.promises).toMatchObject({ due: 1, kept: 1, rate: 1 });
+  });
+
+  it('5. frustration at 4 or more is an alert, shown first in the overview; push stays off', async () => {
+    const e = stopEvent('fr', 'sf', 'x');
+    const mk = (n: number) =>
+      finding(w('frustration-go'), e, 'p', {
+        id: `fg-${n}`,
+        summary: `Frustration ${n}/5`,
+        evidence: 'ev',
+        answer: { frustration: n },
+        confidence: 1,
+        decided_by: 'haiku',
+      });
+    expect(mk(3).alert).toBeUndefined();
+    expect(mk(4).alert).toBe(true);
+    expect(mk(5).alert).toBe(true);
+    await saveFinding({ ...mk(4), ts: new Date().toISOString() });
+    await saveFinding({ ...mk(3), ts: new Date().toISOString() });
+    const res = await request(app).get('/api/watchers').expect(200);
+    expect(res.body.data.alerts.map((a: Finding) => a.id)).toEqual(['fg-4']);
+    expect(w('frustration-go').push.enabled).toBe(false);
   });
 });

@@ -62,6 +62,16 @@ export interface Finding {
   marked_at: string | null;
   mark_note: string | null;
   pushed: boolean;
+  /** Fingerprint of the normalised message text the finding was made from (dedupe key). */
+  text_key?: string;
+  /** Length of that message; identical long texts are one flag even across sessions. */
+  msg_len?: number;
+  /** OpenRig seat name when the project would only show the folder name (e.g. "brains"). */
+  seat?: string;
+  /** frustration-go at score 4 or more: shown at the top of the Watchers view. Never pushed. */
+  alert?: boolean;
+  /** How many identical findings this row stands for (read side only, never stored). */
+  repeats?: number;
 }
 
 export type PromiseState = 'open' | 'kept' | 'broken' | 'dropped';
@@ -109,7 +119,7 @@ export interface WatcherRun {
   answer?: Record<string, unknown>;
   fired: boolean;
   sink?: string;
-  sink_status?: 'ok' | 'sink_failed';
+  sink_status?: 'ok' | 'sink_failed' | 'duplicate';
   sink_ref?: string;
   error?: string;
 }
@@ -146,6 +156,10 @@ export interface WatchersOverview {
   machine_on: boolean;
   watchers: WatcherStatus[];
   config_errors: string[];
+  /** Unmarked frustration findings scoring 4 or more, newest first. */
+  alerts: Finding[];
+  /** What the read side folded away, so the counts can be checked against the raw store. */
+  noise_folded?: { raw: number; shown: number; duplicates: number; quoted_notes: number };
 }
 
 export interface FindingsCount {

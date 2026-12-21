@@ -11,6 +11,8 @@ import {
   saveMissed,
   updatePromise,
 } from '../services/watchers/store.js';
+import { closePromises } from '../services/watchers/promises-close.js';
+import { viewFindings } from '../services/watchers/dedupe.js';
 import { countNew, overview, runSummary } from '../services/watchers/views.js';
 
 const router = Router();
@@ -42,19 +44,28 @@ router.get(
     const since = str(req.query.since);
     const unmarked = req.query.unmarked === 'true';
     const limit = Math.min(Number(req.query.limit) || 100, 500);
-    const all = (await readFindings()).filter(
+    const { findings: shownRows, stats } = await viewFindings(await readFindings());
+    const all = shownRows.filter(
       (f) =>
         (!watcher || f.watcher === watcher) &&
         (!since || Date.parse(f.ts) >= Date.parse(since)) &&
         (!unmarked || !f.mark)
     );
-    apiSuccess(res, { total: all.length, findings: all.slice(0, limit) });
+    apiSuccess(res, {
+      total: all.length,
+      raw_total: stats.raw,
+      duplicates_folded: stats.duplicates,
+      quoted_notes_hidden: stats.quoted_notes,
+      findings: all.slice(0, limit),
+    });
   })
 );
 
 router.get(
   '/api/watchers/findings/count',
-  handle(async (_req, res) => apiSuccess(res, countNew(await readFindings())))
+  handle(async (_req, res) =>
+    apiSuccess(res, countNew((await viewFindings(await readFindings())).findings))
+  )
 );
 
 const markSchema = z.union([
@@ -116,6 +127,11 @@ router.get(
     const promises = (await readPromises()).filter((p) => !state || p.state === state);
     apiSuccess(res, { total: promises.length, promises });
   })
+);
+
+router.post(
+  '/api/watchers/promises/close',
+  handle(async (_req, res) => apiSuccess(res, await closePromises()))
 );
 
 const promiseSchema = z.object({

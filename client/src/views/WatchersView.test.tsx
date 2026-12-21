@@ -39,6 +39,17 @@ function stubApi() {
         machine_id: 'm4-mini',
         machine_on: true,
         config_errors: [],
+        alerts: [
+          {
+            id: 'a1',
+            ts: new Date().toISOString(),
+            watcher: 'frustration-go',
+            project: 'bruce-boss@exec',
+            summary: 'Frustration 4/5: didnt try',
+            evidence: 'you did not look',
+            alert: true,
+          },
+        ],
         watchers: IDS.map((id) => ({
           id,
           title: `Title ${id}`,
@@ -88,6 +99,14 @@ describe('WatchersView', () => {
     expect(within(help).getByRole('link', { name: 'Open' }).getAttribute('href')).toBe(
       'https://claude.ai/artifact/1a8VinQ6VGijtRRpyzpGGP'
     );
+  });
+
+  it('shows frustration alerts of 4 or more at the top', async () => {
+    stubApi();
+    render(<WatchersView />);
+    const box = await screen.findByTestId('watcher-alerts');
+    expect(within(box).getByText(/Frustration 4\/5: didnt try/)).toBeTruthy();
+    expect(within(box).getByText(/bruce-boss@exec/)).toBeTruthy();
   });
 
   it('saves a mark on click and clears it on a second click', async () => {

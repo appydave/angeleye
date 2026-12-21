@@ -7,6 +7,8 @@ import { logger } from '../../config/logger.js';
 import { getSessionEvents } from '../sessions.service.js';
 import { readRegistry } from '../registry.service.js';
 import { detectPiiFlags } from '../classifier.service.js';
+import { allSessionEvents, dedupeKeys } from './dedupe.js';
+import { seatName } from './rules.js';
 import { loadConfig, machineOn } from './config.js';
 import { actedOnNonGo, baseRun, evaluate, type EvalResult } from './evaluate.js';
 import { askHaiku, type AskModel } from './haiku.js';
@@ -55,7 +57,10 @@ export async function excluded(
 ): Promise<{ reason: string | null; project: string }> {
   const entry = (await readRegistry())[sessionId];
   const cwd = entry?.project_dir ?? events.find((e) => e.cwd)?.cwd ?? '';
-  const project = entry?.project ?? cwd.split('/').pop() ?? '';
+  let project = entry?.project ?? cwd.split('/').pop() ?? '';
+  // A seat restarted in the brains folder shows up as "brains": use its OpenRig seat name.
+  if (project === 'brains')
+    project = seatName(events) ?? seatName(await allSessionEvents(sessionId)) ?? project;
   if (w.exclude_project_dirs.some((d) => d && cwd.startsWith(d)))
     return { reason: 'excluded project', project };
   if (entry?.session_class === 'machine_signal') return { reason: 'machine session', project };
@@ -84,9 +89,20 @@ export function budgetFrom(runs: WatcherRun[]) {
 export async function record(w: WatcherSettings, result: EvalResult): Promise<void> {
   const { run, findings, promise } = result;
   if (w.mode === 'live') {
-    const known = new Set((await readFindings()).map((f) => f.id));
-    if (promise) await addPromise(promise);
-    for (const f of findings) {
+    const stored = await readFindings();
+    const known = new Set(stored.map((f) => f.id));
+    const seen = new Set(stored.flatMap(dedupeKeys));
+    // The same flag again (same text, same session or a long relayed note) is not a new finding.
+    const fresh = findings.filter(
+      (f) => known.has(f.id) || !dedupeKeys(f).some((k) => seen.has(k))
+    );
+    if (promise && (fresh.length || !findings.length)) await addPromise(promise);
+    for (const f of findings.filter((x) => !fresh.includes(x))) {
+      run.sink = 'findings';
+      run.sink_ref = f.id;
+      run.sink_status = 'duplicate';
+    }
+    for (const f of fresh) {
       await saveFinding(f);
       run.sink = 'findings';
       run.sink_ref = f.id;

@@ -9,13 +9,13 @@ hook -> `writeEvent` -> `observe()` (own queue, not awaited) -> who-typed / free
 
 ## Files (`~/.claude/angeleye/`)
 
-| File | Holds |
-| --- | --- |
-| `watchers.json` | settings and machine switch; seeded once, then yours. `POST /api/watchers/reload` after editing |
-| `watchers/findings.jsonl` | findings, marks, missed catches (append only, latest wins) |
-| `watchers/runs-DATE.jsonl` | one row per ask or skip; the daily caps are counted from it |
-| `watchers/promises.jsonl` | promises with a stable id and state `open/kept/broken/dropped` |
-| `watchers/dry-run-DATE.md`, `weekly-*.json`, `review-*.md` | reports |
+| File                                                       | Holds                                                                                           |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `watchers.json`                                            | settings and machine switch; seeded once, then yours. `POST /api/watchers/reload` after editing |
+| `watchers/findings.jsonl`                                  | findings, marks, missed catches (append only, latest wins)                                      |
+| `watchers/runs-DATE.jsonl`                                 | one row per ask or skip; the daily caps are counted from it                                     |
+| `watchers/promises.jsonl`                                  | promises with a stable id and state `open/kept/broken/dropped`                                  |
+| `watchers/dry-run-DATE.md`, `weekly-*.json`, `review-*.md` | reports                                                                                         |
 
 Promises for a to-do or kanban system: `GET /api/watchers/promises?state=open`, `PATCH /api/watchers/promises/:id {state,note}`.
 
@@ -38,3 +38,13 @@ Promises for a to-do or kanban system: `GET /api/watchers/promises?state=open`, 
 - Examples sit inside each prompt file; there is no separate `examples_file`, and marked rows are exported to
   `marked-fixtures.jsonl` without session text (turning them into tests is manual).
 - The review deck is a markdown list, not a published deck.
+
+## Noise fixes (22 Dec 2026)
+
+Measured on the live store: done-no-proof was about 69% false (45 of 65). 30 rows were one Sage note, printed as JSON by Sage's own `claude -p` sessions and re-read as an agent claim; the rest are mostly status or progress messages judged as claims.
+
+- **Quoted notes skipped** (`quotedNote` in `rules.ts`): a message that is a JSON payload, a relayed `From:` message, a pasted block, a Sage note or a quoted block is not the agent's own claim, so done-no-proof and promise-made never judge it. The run row says `quoted note: <reason>`.
+- **One flag, one finding** (`dedupe.ts`): findings carry `text_key` (fingerprint of the normalised message) and `msg_len`. Same watcher + same session + same text is one flag; the same text of 200+ characters is one flag across sessions. New repeats are not written (run row `sink_status: duplicate`). Old rows are folded on read (`GET /api/watchers/findings` returns `raw_total`, `duplicates_folded`, `quoted_notes_hidden`), the store is untouched.
+- **Seat name** (`seatName`): when the project would show as `brains`, the seat is the most common `OPENRIG_SESSION_NAME=<seat>` in the session's own shell commands (at least 2 hits). A session can sit in two files (live + archive), so `allSessionEvents` reads both. Unrecoverable sessions keep `brains`.
+- **Promises close** (`promises-close.ts`, `POST /api/watchers/promises/close`, `npm run watchers:close-promises`, and the weekly run): free rules, no model. Due = `tomorrow` end of the next local day, anything else 24 h. Due + a segment of the seat's STATE.md, `fix-watch.md` or a later turn holding 60% of the promise's key words and a done word = `kept`; no evidence a day after due = `broken`. The weekly report has `promises: {due, kept, rate}`.
+- **Alert**: frustration-go findings scoring 4 or more get `alert: true`; the Watchers view lists unmarked ones at the top. Push stays off.

@@ -7,6 +7,7 @@ import type {
   WatchersOverview,
 } from '@appystack/shared';
 import { loadConfig, machineId, machineOn } from './config.js';
+import { viewFindings } from './dedupe.js';
 import { localDay, readFindings, readRuns } from './store.js';
 
 const DAY_MS = 86_400_000;
@@ -44,7 +45,7 @@ export function metrics(
 export async function overview(): Promise<WatchersOverview> {
   const { file, errors } = await loadConfig();
   const id = machineId();
-  const findings = await readFindings();
+  const { findings, stats } = await viewFindings(await readFindings());
   const runs = await readRuns(localDay());
   return {
     machine_id: id,
@@ -63,6 +64,8 @@ export async function overview(): Promise<WatchersOverview> {
         runs.filter((r) => r.watcher === w.id)
       ),
     })),
+    alerts: findings.filter((f) => f.alert && !f.mark),
+    noise_folded: stats,
   };
 }
 

@@ -211,3 +211,59 @@ export function spinning(events: AngelEyeEvent[], last: AngelEyeEvent, min = 3):
     error_head: (last.error as string).replace(/\s+/g, ' ').split(' ').slice(0, 20).join(' '),
   };
 }
+
+// ── Noise rules (22 Dec): quoted notes, repeat text, seat name ────────────────
+
+const RELAY_OPENER =
+  /^\s*(\[?from[ :]|---\s*\n\s*from\b|\[openrig|<pasted_content|<agent-message|<teammate-message|<task-notification|[\w-]+@[\w-]+\s*[:>])/i;
+const SAGE_NOTE = /(^|\n)\s*#*\s*\d{4}-\d\d-\d\d[ T]\d\d:\d\d\s*[·\-|]\s*FOR [A-Z]|"heading"\s*:/;
+
+/**
+ * Is this message somebody else's text, not the agent's own claim? A relayed seat message, a
+ * pasted block, a quoted block, a JSON payload (Sage's poller prints notes as JSON), or a Sage
+ * note. Returns the reason, or null. Used by done-no-proof and promise-made.
+ */
+export function quotedNote(message: string): string | null {
+  const m = message.trim();
+  if (!m) return null;
+  if (/^[{[]\s*"/.test(m)) return 'json payload';
+  if (RELAY_OPENER.test(m)) return 'relayed message';
+  if (/<pasted_content/.test(m)) return 'pasted block';
+  if (SAGE_NOTE.test(m.slice(0, 400))) return 'sage note';
+  const lines = m.split('\n').filter((l) => l.trim());
+  if (lines.length >= 2 && lines.filter((l) => /^\s*>/.test(l)).length / lines.length >= 0.7)
+    return 'quoted block';
+  return null;
+}
+
+/** Lower-case words only, so the same text with other markup or spacing is the same text. */
+export function normText(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/\\[nrt]/g, ' ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+/** Fingerprint of the message a finding came from (first 300 normalised characters). */
+export function textKey(text: string): string {
+  return createHash('sha1').update(normText(text).slice(0, 300)).digest('hex').slice(0, 12);
+}
+
+const SEAT_ENV = /OPENRIG_SESSION_NAME=["']?([a-z][a-z0-9-]*@[a-z][a-z0-9-]*)/g;
+
+/**
+ * The OpenRig seat a session belongs to, from its own shell commands
+ * (`OPENRIG_SESSION_NAME=<seat> rig ...`). The most common name wins, and it must appear at least
+ * twice: one mention is usually the seat talking about another seat. Null when not recoverable.
+ */
+export function seatName(events: AngelEyeEvent[]): string | null {
+  const counts = new Map<string, number>();
+  for (const e of events) {
+    const cmd = (e.tool_summary as Record<string, unknown> | undefined)?.command;
+    if (typeof cmd !== 'string') continue;
+    for (const m of cmd.matchAll(SEAT_ENV)) counts.set(m[1], (counts.get(m[1]) ?? 0) + 1);
+  }
+  const best = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
+  return best && best[1] >= 2 ? best[0] : null;
+}

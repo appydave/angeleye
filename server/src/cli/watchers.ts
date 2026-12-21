@@ -4,6 +4,7 @@
  */
 import { seedSettings, loadConfig } from '../services/watchers/config.js';
 import { dryRun } from '../services/watchers/dry-run.js';
+import { closePromises } from '../services/watchers/promises-close.js';
 import { weekly } from '../services/watchers/weekly.js';
 
 const [command, ...args] = process.argv.slice(2);
@@ -28,7 +29,9 @@ if (command === 'dry-run') {
   const { report, reviewPath, reportPath } = await weekly();
   console.table(report.watchers.map(({ tokens: _tokens, ...w }) => w));
   console.log(`report: ${reportPath}\nreview: ${reviewPath}`);
+} else if (command === 'close-promises') {
+  console.log(await closePromises());
 } else {
-  throw new Error('usage: watchers.ts dry-run|weekly');
+  throw new Error('usage: watchers.ts dry-run|weekly|close-promises');
 }
 process.exit(0);
