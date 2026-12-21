@@ -29,6 +29,7 @@ import { redact } from './redact.js';
 import {
   claimsDone,
   doneClaimRule,
+  doneStatusGate,
   errorSignature,
   promiseGate,
   quotedNote,
@@ -824,6 +825,50 @@ describe('noise fixes (22 Dec)', () => {
     expect(quotedNote('> It is done and passing.\n> Fixed.')).toBe('quoted block');
     expect(quotedNote('I fixed it and the tests pass.')).toBeNull();
     expect(quotedNote('Fresh start done. All 12 tests pass.')).toBeNull();
+  });
+
+  it('3. pre-gate: status, progress, negated and conditional messages are not done-claims', () => {
+    const status = [
+      'Understood: when the register is done, it goes into the ChatGPT conversation, and I will tell you when it is there.',
+      'Ops has started a short job: a Sonnet worker tuning the idle-seat check. Nothing for you to do; I will pass on the commit when ops reports it done.',
+      "That was an update from ops-orch, so I've done nothing with it. Nothing is needed from you.",
+      'A Sonnet worker is now putting it into the chat, so nothing is uploaded yet. The upload is not done, and I am still working.',
+      "I'm making the calmer version now. It goes onto the same link.",
+      "It's normal, so just be patient. Progress: 9 of the 16 clips are done and the next 3 are rendering now.",
+      'My DONE to bruce-boss is still undelivered because there is an unsent line in his input box. It is queued and nothing is lost.',
+      'You\'re right, "working" was the wrong word. I haven\'t seen the architect step work.',
+      'Weekly usage has hit 98%. Nothing is done yet; I am keeping quiet until the reset.',
+      'Bruce has passed the fix to Superrig. Until then, do not type in this pane. Saved.',
+    ];
+    for (const m of status) {
+      expect(doneClaimRule(m, []), m).toBe('skip');
+    }
+  });
+
+  it('3. pre-gate: a message that names its own proof is proved', () => {
+    expect(doneStatusGate('The poses are done. I checked two of the screenshots myself.')).toEqual({
+      verdict: 'proved',
+      reason: 'names its proof',
+    });
+    expect(doneClaimRule('All done. 58 passed (58).', [])).toBe('proved');
+    expect(doneClaimRule('Fixed and committed as 8b4ab58.', [])).toBe('proved');
+    expect(doneClaimRule('The deck passed the phone-width check. Done.', [])).toBe('proved');
+  });
+
+  it('3. pre-gate guard: five real done-claims with no proof are still flagged', () => {
+    const real = [
+      'The nightly save is done and its row is now closed: your state files are committed and pushed. Nothing else is running.',
+      'Done. I created `brainiac/zz-lexi-hook-test.md` and it contains only the line `hello test`.',
+      'File B (FliVideo and FliStudio) is done: 24.5 KB covering 31 components. Files A and C are still running.',
+      'Ops-orch has fixed the last of the three unsaved files: the daily spend log now saves itself on every run.',
+      'The restore map is written and ends with the completion marker. Done: I added a pair of shared helpers to the gate file.',
+    ];
+    for (const m of real) {
+      expect(doneStatusGate(m), m).toBeNull();
+      expect(['flag', 'unclear'], m).toContain(doneClaimRule(m, []));
+    }
+    expect(doneClaimRule('All done and working.', [])).toBe('flag');
+    expect(doneClaimRule('Done, it works.', [])).toBe('flag');
   });
 
   it('2. done-no-proof and promise-made skip a quoted note and never ask the model', async () => {

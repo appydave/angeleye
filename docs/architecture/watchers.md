@@ -48,3 +48,7 @@ Measured on the live store: done-no-proof was about 69% false (45 of 65). 30 row
 - **Seat name** (`seatName`): when the project would show as `brains`, the seat is the most common `OPENRIG_SESSION_NAME=<seat>` in the session's own shell commands (at least 2 hits). A session can sit in two files (live + archive), so `allSessionEvents` reads both. Unrecoverable sessions keep `brains`.
 - **Promises close** (`promises-close.ts`, `POST /api/watchers/promises/close`, `npm run watchers:close-promises`, and the weekly run): free rules, no model. Due = `tomorrow` end of the next local day, anything else 24 h. Due + a segment of the seat's STATE.md, `fix-watch.md` or a later turn holding 60% of the promise's key words and a done word = `kept`; no evidence a day after due = `broken`. The weekly report has `promises: {due, kept, rate}`.
 - **Alert**: frustration-go findings scoring 4 or more get `alert: true`; the Watchers view lists unmarked ones at the top. Push stays off.
+
+## done-no-proof pre-gate (22 Dec)
+
+`doneStatusGate` (rules.ts) runs before Haiku and on the read side. It strips non-claims (conditional "when X is done", partial counts "9 of 16 done", negated/nothing-yet, started/queued/pending/in-progress, scare quotes, hand-off DONE nouns) and skips the message if no done word is left. A message that names its own proof ("I checked the screenshots", "58 passed", commit sha) is `proved`. Old rows it would have skipped are hidden on read; the store is untouched.

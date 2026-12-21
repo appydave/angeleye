@@ -89,11 +89,67 @@ function isCheck(e: AngelEyeEvent, edited: Set<string>): boolean {
   return /screenshot|snapshot|browser_/i.test(tool);
 }
 
+// --- Free pre-gate for done-no-proof: status / progress / negated / conditional messages ---------
+
+const DONE_WORD =
+  '(?:done|complete[d]?|finished|fixed|working|works|resolved|verified|shipped|deployed|passing|passed)';
+/** Sentences or clauses that talk about done without claiming it. Removed before the claim re-check. */
+const NON_CLAIMS: RegExp[] = [
+  // conditional / future: "when the register is done", "once it's fixed", "until it passes"
+  new RegExp(`\\b(?:when|once|until|as soon as|if)\\b[^.!?\\n]{0,80}?\\b${DONE_WORD}\\b`, 'gi'),
+  // partial counts: "9 of the 16 clips are done"
+  new RegExp(`\\b\\d+\\s+of\\s+(?:the\\s+)?\\d+\\b[^.!?\\n]{0,40}?\\b${DONE_WORD}\\b`, 'gi'),
+  // negated / nothing-yet sentences
+  /[^.!?\n]*\b(?:not|nothing|none|never|isn't|aren't|wasn't|haven't|hasn't|hadn't|didn't|don't|can't)\b[^.!?\n]*\byet\b[^.!?\n]*/gi,
+  /[^.!?\n]*\b(?:done|did|have done|'ve done)\s+nothing\b[^.!?\n]*/gi,
+  /[^.!?\n]*\b(?:haven't|have not|hasn't|has not|didn't|did not)\s+(?:\w+\s+){0,2}(?:seen|looked|checked|sent|run|ran|written|started|tested|finished)\b[^.!?\n]*/gi,
+  // words that look like claims but are not: scare quotes, hand-offs, nouns, verbs of effort
+  /["“][^"”\n]{1,30}["”]/g,
+  /\b(?:mostly|partly|partially|half|nearly|almost)\s+done\b/gi,
+  /\bpassed\s+(?:it\s+|them\s+|the\s+\w+\s+)?(?:all\s+)?(?:on|to|along)\b/gi,
+  /\b(?:has|have|would have|will have)\s+done\b/gi,
+  /\bdone\s+(?:the\s+same|the\s+way|with)\b/gi,
+  /\b(?:wanted|asked|needs?|need to be)\s+done\b/gi,
+  /\b(?:a|the|my|one|sent|send|sends)\s+DONE\b|\bDONE\s+(?:to|message|report|went|has been)\b/g,
+  /\b(?:done|fix)\s+(?:marker|report|row|list)\b/gi,
+  /(?<=[a-z,;:)]\s)DONE\b/g,
+  /\bhow\s+(?:it|this|that|they)\s+works?\b/gi,
+  /\bworking\s+(?:on|with|through|from|at|out|version)\b/gi,
+  /\bwork(?:s|ed)?\s+out\b/gi,
+  // in-progress / queued / pending / started
+  /[^.!?\n]*\b(?:has started|have started|just started|started a|is starting|queued|pending|undelivered|not delivered|in progress|still (?:working|running|rendering|waiting|building|in progress)|now (?:making|building|writing|putting|working|running|rendering)|i'm (?:making|building|writing|putting|working|running)|is rendering|are rendering|rendering now|waiting (?:for|on)|held until|is holding)\b[^.!?\n]*/gi,
+];
+const PROOF_NAMED: RegExp[] = [
+  /\b(?:i|we)\s+(?:checked|verified|tested|re-?ran|ran|looked at)\s+(?:\w+\s+){0,3}(?:screenshots?|tests?|suite|build|curl|typecheck|lint|page|app|player)\b/i,
+  /\bscreenshots?\s+(?:i|we)\s+(?:checked|took|verified|looked at)\b/i,
+  /\bcommit(?:ted)?\b[^.\n]{0,30}\b[0-9a-f]{7,40}\b/i,
+  /\b\d+\s+(?:tests?\s+)?(?:passed|passing)\b/i,
+  /\bpassed\s+the\s+(?:\w+[-\s]){0,2}check\b/i,
+];
+
+export interface PreGate {
+  verdict: 'skip' | 'proved';
+  reason: string;
+}
+
+/** Free pre-gate: is this message a status line or one that already names its proof? Null = ask on. */
+export function doneStatusGate(message: string): PreGate | null {
+  const m = message.replace(/’/g, "'");
+  if (!claimsDone(m)) return null;
+  if (PROOF_NAMED.some((r) => r.test(m))) return { verdict: 'proved', reason: 'names its proof' };
+  let rest = m;
+  for (const r of NON_CLAIMS) rest = rest.replace(r, ' ');
+  if (!claimsDone(rest)) return { verdict: 'skip', reason: 'status, not a done claim' };
+  return null;
+}
+
 export type DoneVerdict = 'skip' | 'proved' | 'flag' | 'unclear';
 
 /** Spec section 8: claim -> check after last edit -> no tools and no proof -> else ask Haiku. */
 export function doneClaimRule(message: string, turnTools: AngelEyeEvent[]): DoneVerdict {
   if (!claimsDone(message)) return 'skip';
+  const gate = doneStatusGate(message);
+  if (gate) return gate.verdict;
   const edited = new Set<string>();
   let lastEdit = -1;
   turnTools.forEach((e, i) => {

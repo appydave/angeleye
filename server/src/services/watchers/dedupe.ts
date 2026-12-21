@@ -6,7 +6,7 @@ import type { AngelEyeEvent, Finding } from '@appystack/shared';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { _archiveDir, _sessionsDir } from '../registry.service.js';
-import { quotedNote, seatName, textKey } from './rules.js';
+import { doneStatusGate, quotedNote, seatName, textKey } from './rules.js';
 import { ALERT_SCORE, promptText } from './evaluate.js';
 import { normText } from './rules.js';
 
@@ -125,6 +125,10 @@ export async function enrich(findings: Finding[]): Promise<Map<string, Enriched>
         }
         if (text && (f.watcher === 'done-no-proof' || f.watcher === 'promise-made'))
           info.quoted = quotedNote(text);
+        if (text && f.watcher === 'done-no-proof' && !info.quoted) {
+          const g = doneStatusGate(text);
+          if (g) info.quoted = `pre-gate: ${g.reason}`;
+        }
       }
       if (f.project === 'brains' && !f.seat) {
         if (!seatCache.has(sessionId)) seatCache.set(sessionId, seatName(await load()));
