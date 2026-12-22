@@ -83,6 +83,28 @@ function extractSkillPrompt(content: string): string | null {
   return args ? `${command} ${args}` : command;
 }
 
+/**
+ * Did a person (or a script) ask for something in this entry? Plain text counts, and so does a typed skill:
+ * Claude Code writes it as `<command-message>` first, while its own commands (/clear, /model) start with
+ * `<command-name>`. Skills used to be left out, so a session that only ran skills was never imported.
+ */
+export function isRealPrompt(entry: Record<string, unknown>): boolean {
+  if (entry.type !== 'user' || entry.isMeta) return false;
+  const content = (entry.message as Record<string, unknown> | undefined)?.content;
+  if (typeof content !== 'string') return false;
+  return !content.startsWith('<') || content.startsWith('<command-message>');
+}
+
+/** Project folders never to import, from ANGELEYE_SKIP_PROJECTS: folder names as in ~/.claude/projects, comma-separated. */
+export function skippedProjects(value = process.env.ANGELEYE_SKIP_PROJECTS): Set<string> {
+  return new Set(
+    (value ?? '')
+      .split(',')
+      .map((v) => v.trim())
+      .filter(Boolean)
+  );
+}
+
 function transcriptToEvents(sessionId: string, entries: unknown[]): AngelEyeEvent[] {
   const events: AngelEyeEvent[] = [];
 
@@ -156,7 +178,9 @@ export async function backfillTranscripts(
     return result; // dir doesn't exist — not an error
   }
 
+  const skip = skippedProjects();
   for (const projectSlug of projectDirs) {
+    if (skip.has(projectSlug)) continue;
     const projectPath = join(claudeProjectsDir, projectSlug);
     let sessionFiles: string[];
     try {
@@ -248,14 +272,8 @@ export async function backfillTranscripts(
         const started_at = timestamps[0] ?? new Date().toISOString();
         const last_active = timestamps[timestamps.length - 1] ?? started_at;
 
-        // Count real user prompts (non-meta, non-command)
-        const promptCount = entries.filter(
-          (e) =>
-            e.type === 'user' &&
-            !e.isMeta &&
-            typeof e.message?.content === 'string' &&
-            !e.message.content.startsWith('<')
-        ).length;
+        // Count real user prompts: typed text and typed skills, not meta entries
+        const promptCount = entries.filter(isRealPrompt).length;
 
         if (promptCount === 0) {
           result.skipped++; // empty/meta-only sessions aren't useful

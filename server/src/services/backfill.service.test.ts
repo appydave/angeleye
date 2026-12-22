@@ -1,5 +1,14 @@
-import { describe, it, expect } from 'vitest';
-import { extractSessionTitle } from './backfill.service.js';
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, it, expect } from 'vitest';
+import {
+  backfillTranscripts,
+  extractSessionTitle,
+  isRealPrompt,
+  skippedProjects,
+} from './backfill.service.js';
+import { _setDataDir, getDataDir, initAngelEyeDirs, readRegistry } from './registry.service.js';
 
 // Fixtures are real lines copied out of ~/.claude/projects JSONLs (2026-08-21
 // census, Claude Code 2.1.235–2.1.238), not shapes invented to match the code.
@@ -72,5 +81,70 @@ describe('extractSessionTitle', () => {
   it('ignores a title entry whose value is not a string', () => {
     const bad = '{"type":"ai-title","aiTitle":null,"sessionId":"s1"}';
     expect(extractSessionTitle([bad])).toBeNull();
+  });
+});
+
+describe('isRealPrompt', () => {
+  const user = (content: unknown, isMeta = false) => ({
+    type: 'user',
+    isMeta,
+    message: { content },
+  });
+
+  it('counts typed text and a typed skill', () => {
+    expect(isRealPrompt(user('hi'))).toBe(true);
+    expect(
+      isRealPrompt(
+        user(
+          '<command-message>shot-list</command-message>\n<command-name>/shot-list</command-name>'
+        )
+      )
+    ).toBe(true);
+  });
+
+  it("leaves out Claude Code's own commands, reminders, meta entries and tool results", () => {
+    expect(isRealPrompt(user('<command-name>/clear</command-name>\n<command-message>clear'))).toBe(
+      false
+    );
+    expect(isRealPrompt(user('<system-reminder>x</system-reminder>'))).toBe(false);
+    expect(isRealPrompt(user('hi', true))).toBe(false);
+    expect(isRealPrompt(user([{ type: 'tool_result' }]))).toBe(false);
+  });
+});
+
+describe('backfillTranscripts', () => {
+  const before = getDataDir();
+  afterEach(() => {
+    _setDataDir(before);
+    delete process.env.ANGELEYE_SKIP_PROJECTS;
+  });
+
+  it('imports a session that only ran a skill, and never reads a skipped folder', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'angeleye-backfill-'));
+    _setDataDir(join(root, 'data'));
+    await initAngelEyeDirs();
+    const line = (id: string) =>
+      JSON.stringify({
+        type: 'user',
+        cwd: '/w/app',
+        sessionId: id,
+        timestamp: '2026-12-22T12:00:00.000Z',
+        message: {
+          content:
+            '<command-message>shot-list</command-message>\n<command-name>/shot-list</command-name>',
+        },
+      });
+    for (const [dir, id] of [
+      ['-w-app', 'work'],
+      ['-w-personal', 'personal'],
+    ] as const) {
+      await mkdir(join(root, 'projects', dir), { recursive: true });
+      await writeFile(join(root, 'projects', dir, `${id}.jsonl`), line(id));
+    }
+    process.env.ANGELEYE_SKIP_PROJECTS = ' -w-personal, ';
+    expect(skippedProjects()).toEqual(new Set(['-w-personal']));
+    const result = await backfillTranscripts(join(root, 'projects'));
+    expect(result).toMatchObject({ scanned: 1, imported: 1, skipped: 0 });
+    expect(Object.keys(await readRegistry())).toEqual(['work']);
   });
 });
