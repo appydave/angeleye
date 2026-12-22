@@ -162,7 +162,11 @@ io.on('connection', (socket) => {
 
 function cleanupPort(port: number | string): void {
   try {
-    const result = execSync(`lsof -ti:${port} 2>/dev/null || true`, { encoding: 'utf-8' });
+    // Listeners only: without -sTCP:LISTEN, lsof also names every program connected to the port,
+    // so a restart would kill -9 a browser that has AngelEye open.
+    const result = execSync(`lsof -nP -tiTCP:${port} -sTCP:LISTEN 2>/dev/null || true`, {
+      encoding: 'utf-8',
+    });
     const pids = result.trim().split('\n').filter(Boolean);
     if (pids.length > 0) {
       logger.info(`Cleaning up port ${port}: killing PIDs ${pids.join(', ')}`);
