@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, it, expect } from 'vitest';
@@ -146,5 +146,125 @@ describe('backfillTranscripts', () => {
     const result = await backfillTranscripts(join(root, 'projects'));
     expect(result).toMatchObject({ scanned: 1, imported: 1, skipped: 0 });
     expect(Object.keys(await readRegistry())).toEqual(['work']);
+  });
+});
+
+// ── What counts as typed ─────────────────────────────────────────────────────
+// Made-up text in the shapes a 2026-12-24 count of real transcripts found.
+
+const REMINDER = '<system-reminder>\nmade-up context\n</system-reminder>';
+const CAVEAT = '<local-command-caveat>Caveat: made up.</local-command-caveat>';
+const CLEAR =
+  '<command-name>/clear</command-name>\n <command-message>clear</command-message>\n <command-args></command-args>';
+const STDOUT = '<local-command-stdout></local-command-stdout>';
+const PASTED = '<pasted_content id="a1b2">\npasted words\n</pasted_content id="a1b2">';
+const textBlock = (text: string) => ({ type: 'text', text });
+
+/** [what it is, message content, stored prompt (null = no event), makes the session worth importing] */
+const SHAPES: [string, unknown, string | null, boolean][] = [
+  ['a plain string', 'hello there', 'hello there', true],
+  ['a list of text blocks', [textBlock('one'), textBlock('two')], 'one\ntwo', true],
+  ['an image beside text', [{ type: 'image' }, textBlock('look')], 'look', true],
+  ['text behind a reminder', `${REMINDER}\n\nfix it`, 'fix it', true],
+  ['text behind a reminder block', [textBlock(REMINDER), textBlock('fix it')], 'fix it', true],
+  ['text before a reminder', `fix it\n${REMINDER}`, 'fix it', true],
+  ['a paste', PASTED, PASTED, true],
+  ['a paste behind a reminder', `${REMINDER}\n${PASTED}`, PASTED, true],
+  ['text after /clear', `${CAVEAT}\n${CLEAR}\n${STDOUT}\nnext job`, 'next job', true],
+  ['a paste after /clear', `${CAVEAT}\n${CLEAR}\n${STDOUT}\n${PASTED}`, PASTED, true],
+  ['/clear alone', `${CAVEAT}\n${CLEAR}\n${STDOUT}`, '/clear', false],
+  [
+    'a typed skill',
+    '<command-message>sesh:go</command-message>\n<command-name>/sesh:go</command-name>\n<command-args>now</command-args>',
+    '/sesh:go now',
+    true,
+  ],
+  ['a message from another tool', '<hc from="t1">ship it</hc>', '<hc from="t1">ship it</hc>', true],
+  ['typed markup', '<div> is not centred', '<div> is not centred', true],
+  ['a reminder alone', REMINDER, null, false],
+  ['command output alone', STDOUT, null, false],
+  ['an interrupt', [textBlock('[Request interrupted by user]')], null, false],
+  ['a tool result', [{ type: 'tool_result', tool_use_id: 't', content: 'out' }], null, false],
+  [
+    'a task notification',
+    '<task-notification>\n<task-id>x</task-id>\n</task-notification>',
+    null,
+    false,
+  ],
+  ['a teammate message', '<teammate-message teammate_id="lead">go</teammate-message>', null, false],
+  ['a ! shell command', '<bash-input>ls</bash-input>', null, false],
+  ['an unclosed harness tag', '<system-reminder>cut off', null, false],
+  ['an empty list', [], null, false],
+  ['two reminders after text', `go\n${REMINDER}\n${REMINDER}`, 'go', true],
+];
+
+async function importEntries(entries: Record<string, unknown>[]) {
+  const dir = await mkdtemp(join(tmpdir(), 'ae-typed-'));
+  _setDataDir(join(dir, 'data'));
+  await initAngelEyeDirs();
+  await mkdir(join(dir, 'projects', 'proj'), { recursive: true });
+  const lines = entries.map((e) => JSON.stringify(e)).join('\n');
+  await writeFile(join(dir, 'projects', 'proj', 's1.jsonl'), lines);
+  const run = () => backfillTranscripts(join(dir, 'projects'));
+  const prompts = async () => {
+    const raw = await readFile(join(dir, 'data', 'sessions', 's1.jsonl'), 'utf-8').catch(() =>
+      readFile(join(dir, 'data', 'sessions', 'session-s1.jsonl'), 'utf-8')
+    );
+    return raw
+      .split('\n')
+      .filter(Boolean)
+      .map((l) => JSON.parse(l))
+      .filter((e) => e.event === 'user_prompt')
+      .map((e) => e.prompt as string);
+  };
+  return { run, prompts };
+}
+
+const user = (content: unknown, extra: Record<string, unknown> = {}) => ({
+  type: 'user',
+  cwd: '/tmp/made-up',
+  message: { role: 'user', content },
+  ...extra,
+});
+
+describe('what counts as typed', () => {
+  const original = getDataDir();
+  afterEach(() => _setDataDir(original));
+
+  it.each(SHAPES)('%s', async (_name, content, stored, counts) => {
+    expect(isRealPrompt(user(content))).toBe(counts);
+    // A second, plain message gets the session imported, so the shape's own event shows
+    const { run, prompts } = await importEntries([user(content), user('anchor')]);
+    await run();
+    expect(await prompts()).toEqual(stored === null ? ['anchor'] : [stored, 'anchor']);
+  });
+
+  it.each([
+    ['a meta entry', { isMeta: true }],
+    ['a compaction summary', { isCompactSummary: true }],
+  ])('leaves out %s', async (_name, extra) => {
+    expect(isRealPrompt(user('some words', extra))).toBe(false);
+    const { run, prompts } = await importEntries([user('some words', extra), user('anchor')]);
+    await run();
+    expect(await prompts()).toEqual(['anchor']);
+  });
+
+  it('imports a session whose only message is behind a reminder, once', async () => {
+    const { run, prompts } = await importEntries([user([textBlock(REMINDER), textBlock('only')])]);
+    expect((await run()).imported).toBe(1);
+    expect((await run()).imported).toBe(0);
+    expect(await prompts()).toEqual(['only']);
+  });
+
+  it.each([
+    ['an unclosed tag', '<system-reminder>' + 'x<'.repeat(2_500_000)],
+    ['a tag that never ends', '<a ' + ' '.repeat(5_000_000)],
+    ['thousands of blocks', REMINDER.repeat(90_000) + 'end'],
+    ['thousands of trailing blocks', 'start' + REMINDER.repeat(90_000)],
+    ['only opening tags', 'a' + '<system-reminder>'.repeat(300_000) + '</system-reminder>'],
+  ])('handles 5 MB of %s quickly', (_name, text) => {
+    const began = performance.now();
+    expect(() => isRealPrompt(user(text))).not.toThrow();
+    expect(performance.now() - began).toBeLessThan(1000);
   });
 });
