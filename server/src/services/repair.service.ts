@@ -495,7 +495,8 @@ export async function repair({ dataDir, projectsDir, write }: Options): Promise<
     const asItWas = (lines: EventLine[]) => lines.filter((l) => !l.event?.repaired);
     const [oldArchived, oldCurrent] = [asItWas(archived), asItWas(current)];
     // With no file at all, the whole session is missing rather than some of it
-    const unfound = archive || sessions ? lostRows(indexed, [...oldArchived, ...oldCurrent]) : [];
+    const theirs = indexed.filter((r) => !r.id.startsWith(NEW_ID)); // not rows the repair added
+    const unfound = archive || sessions ? lostRows(theirs, [...oldArchived, ...oldCurrent]) : [];
     const importerCopies = mergeLines(oldArchived, oldCurrent).flatMap((l) =>
       l.event?.source === 'transcript' ? [l.event] : []
     );
