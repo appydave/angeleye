@@ -97,7 +97,8 @@ async function drain() {
   const res = await call('127.0.0.1', '/hooks/drain', { timeout: DRAIN_MS });
   if (res.status === 200 && res.body.includes('"drained":true')) return 'drained';
   if (res.status === null) return res.refused ? 'no-server' : 'no-answer';
-  return res.status === 404 ? 'cannot-say' : 'no-answer';
+  // Older code has no such route: 404, or in production mode the app's page
+  return res.status === 404 || res.status === 200 ? 'cannot-say' : 'no-answer';
 }
 
 /** Wait for a healthy server that takes the received-at time. Without that, sending would misdate. */
