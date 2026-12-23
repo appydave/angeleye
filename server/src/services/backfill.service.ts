@@ -5,6 +5,7 @@ import type { AngelEyeEvent, RegistryEntry } from '@appystack/shared';
 import { readRegistry, updateRegistry, _sessionsDir, _archiveDir } from './registry.service.js';
 import { writeEvent } from './sessions.service.js';
 import { parseDerivedFrom, hasSameParents } from './chain.service.js';
+import { isScriptedRun } from './scripted.service.js';
 
 // ── Session Title Extraction ─────────────────────────────────────────────────────
 //
@@ -384,6 +385,9 @@ export async function backfillTranscripts(
         // Session name: user-chosen /rename title, else the model-generated ai-title
         const sessionName = extractSessionTitle(lines)?.title ?? null;
 
+        // A scripted one-shot run is not a chat, and the default list leaves machine_signal out
+        const scripted = await isScriptedRun(lines);
+
         // The registry read at the start is stale by now: a long import takes minutes
         if (await alreadyRecorded(sessionId)) {
           result.skipped++;
@@ -403,6 +407,7 @@ export async function backfillTranscripts(
           tags: [],
           workspace_id: null,
           ...(parents.length > 0 && { continued_from: parents }),
+          ...(scripted && { session_class: 'machine_signal' as const }),
         });
         if (parents.length > 0) result.linked++;
 

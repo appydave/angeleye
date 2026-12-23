@@ -89,12 +89,13 @@ describe('junk marks on a resumed session', () => {
     app.use(express.json());
     app.use(createHooksRouter({ emit: () => true } as never));
     for (const hook_event_name of names) {
-      await request(app).post(`/hooks/${hook_event_name}`).send({
+      const res = await request(app).post(`/hooks/${hook_event_name}`).send({
         hook_event_name,
         session_id: 's',
         cwd: '/made/up',
         prompt: 'please explain how this made up thing works',
       });
+      expect(res.status).toBe(202);
     }
     await drainHookQueue();
   };

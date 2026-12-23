@@ -140,3 +140,35 @@ async function _doUpdateRegistry(
     throw err;
   }
 }
+
+/**
+ * Change many existing rows in one write. `change` returns null to leave a row alone; ids with no row
+ * are ignored. Resolves to the number changed, and rejects if the write fails.
+ */
+export function updateRegistryRows(
+  ids: string[],
+  change: (row: RegistryEntry) => Partial<RegistryEntry> | null
+): Promise<number> {
+  const result = writeQueue.then(async () => {
+    const registry = await readRegistry();
+    let changed = 0;
+    for (const id of ids) {
+      const row = registry[id];
+      const updates = row && change(row);
+      if (!updates) continue;
+      registry[id] = { ...row, ...updates };
+      changed++;
+    }
+    if (changed > 0) {
+      const tmp = _registryPath() + '.tmp';
+      await writeFile(tmp, JSON.stringify(registry, null, 2), 'utf-8');
+      await rename(tmp, _registryPath());
+    }
+    return changed;
+  });
+  writeQueue = result.then(
+    () => undefined,
+    (err) => logger.error({ err }, 'Registry write failed — queue continues')
+  );
+  return result;
+}

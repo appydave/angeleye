@@ -8,6 +8,7 @@ import {
   getRawTranscript,
 } from '../services/sessions.service.js';
 import { buildChain, childrenOf } from '../services/chain.service.js';
+import { markScripted } from '../services/scripted.service.js';
 import { readEnrichmentHistory, appendEnrichmentPass } from '../services/enrichment.service.js';
 import { readWorkspaces } from '../services/workspace.service.js';
 import { computeSessionClass, canonicalProjectFromCwd } from '../services/session-class.service.js';
@@ -575,6 +576,27 @@ router.post('/api/registry/backfill-class', async (req, res, next) => {
     apiSuccess(res, { ...summary, dry_run: false });
   } catch (err) {
     logger.error({ err }, 'Backfill class failed');
+    next(err);
+  }
+});
+
+// POST /api/registry/backfill-scripted — mark scripted one-shot runs as machine_signal
+//
+// Only rows named in `ids` that have no session_class and whose raw transcript
+// (live, or AngelEye's copy) says it was scripted. `ids` is required, so nothing
+// can mark everything by accident.
+//
+// Body: { ids: string[], dry_run?: boolean } — answers with counts only.
+router.post('/api/registry/backfill-scripted', async (req, res, next) => {
+  try {
+    const { dry_run = false, ids } = (req.body ?? {}) as { dry_run?: boolean; ids?: unknown };
+    if (!Array.isArray(ids) || !ids.every((id) => typeof id === 'string')) {
+      return apiFailure(res, 'ids array required', 400);
+    }
+    const counts = await markScripted(ids, dry_run);
+    apiSuccess(res, { ...counts, dry_run });
+  } catch (err) {
+    logger.error({ err }, 'Backfill scripted failed');
     next(err);
   }
 });
