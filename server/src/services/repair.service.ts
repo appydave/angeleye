@@ -123,14 +123,37 @@ const newlines = (data: Buffer): number => {
   return count;
 };
 
-async function liveTranscripts(projectsDir: string): Promise<Map<string, string>> {
-  const found = new Map<string, string>();
+/** Each session's live transcript, and the folders holding its helper agents' transcripts. */
+async function liveTranscripts(projectsDir: string) {
+  const files = new Map<string, string>();
+  const folders = new Map<string, string[]>();
   for (const project of await readdir(projectsDir)) {
-    for (const file of await readdir(join(projectsDir, project)).catch(() => [])) {
-      if (file.endsWith('.jsonl')) found.set(file.slice(0, -6), join(projectsDir, project, file));
+    const inProject = await readdir(join(projectsDir, project), { withFileTypes: true }).catch(
+      () => []
+    );
+    for (const entry of inProject) {
+      const path = join(projectsDir, project, entry.name);
+      if (entry.isDirectory()) folders.set(entry.name, [...(folders.get(entry.name) ?? []), path]);
+      else if (entry.name.endsWith('.jsonl')) files.set(entry.name.slice(0, -6), path);
     }
   }
-  return found;
+  return { files, folders };
+}
+
+const entriesIn = (data: Buffer): Entry[] =>
+  parseLines(data).flatMap((l) => (l.event ? [l.event as unknown as Entry] : []));
+
+/** The tool calls of a session's helper agents, from every transcript below its folders. */
+async function helperCalls(sessionId: string, folders: string[]): Promise<AngelEyeEvent[]> {
+  const entries: Entry[] = [];
+  for (const folder of folders) {
+    for (const name of (await readdir(folder, { recursive: true })).sort()) {
+      if (!name.endsWith('.jsonl')) continue;
+      const data = await readOrNull(join(folder, name));
+      if (data) for (const entry of entriesIn(data)) entries.push(entry);
+    }
+  }
+  return eventsFromRaw(sessionId, entries).events.filter((e) => e.event === 'tool_use');
 }
 
 /** The raw transcript's entries: the live file or AngelEye's copy, whichever has more lines. */
@@ -140,12 +163,7 @@ async function rawEntries(paths: string[]): Promise<Entry[] | null> {
     const data = await readOrNull(path);
     if (data && (!best || newlines(data) > newlines(best))) best = data;
   }
-  return (
-    best &&
-    withQueuedMessages(
-      parseLines(best).flatMap((l) => (l.event ? [l.event as unknown as Entry] : []))
-    )
-  );
+  return best && withQueuedMessages(entriesIn(best));
 }
 
 /** The text of the compaction summaries, which the old importer stored as if they were typed. */
@@ -156,18 +174,21 @@ const summariesOf = (entries: Entry[]): string[] =>
   });
 
 /**
- * How many typed messages the raw file holds that the stored prompts don't. Stored compaction
- * summaries are not messages, so they don't stand in for missing ones.
+ * Typed messages in the raw file minus stored prompts: above zero some are missing, below zero more
+ * are shown than were typed. Stored compaction summaries are not messages, so they don't count.
  */
-export function missingPrompts(entries: Entry[], stored: string[]): number {
+function promptGap(entries: Entry[], stored: string[]): number {
   const wanted = entries.filter((e) => readPrompt(e) !== null).length;
   const left = [...stored];
   for (const summary of summariesOf(entries)) {
     const at = left.indexOf(summary);
     if (at >= 0) left.splice(at, 1);
   }
-  return Math.max(0, wanted - left.length);
+  return wanted - left.length;
 }
+
+export const missingPrompts = (entries: Entry[], stored: string[]): number =>
+  Math.max(0, promptGap(entries, stored));
 
 // ── What to put back ─────────────────────────────────────────────────────────
 
@@ -196,6 +217,7 @@ function eventsFromRaw(sessionId: string, entries: Entry[]) {
           .map((b) => b.id as string | undefined)
       : [];
     for (const event of made) {
+      if (typeof entry.agentId === 'string') event.agent_id = entry.agentId; // as the hook marks it
       if (event.event === 'tool_use') event.tool_use_id = callIds.shift();
       else if (typeof entry.uuid === 'string') event.raw_uuid = entry.uuid;
       const ref = refOf(event);
@@ -333,27 +355,39 @@ function lostRows(indexed: IndexRow[], all: EventLine[]): IndexRow[] {
   return indexed.filter((r) => !ids.has(r.id) && !times.has(`${r.ts}|${r.event}`));
 }
 
-/** Give a put-back event the id of the lost row it stands for: nearest in time first, one for one. */
-function reuseLostIds(added: AngelEyeEvent[], lost: IndexRow[]): Set<IndexRow> {
+/**
+ * Index rows and events of one type and tool, paired within the time window: nearest in time first,
+ * one for one.
+ */
+function pairRows(events: AngelEyeEvent[], rows: IndexRow[]): Map<IndexRow, AngelEyeEvent> {
   const pairs: { event: AngelEyeEvent; row: IndexRow; apart: number }[] = [];
-  for (const row of lost) {
-    for (const event of added) {
-      if (row.event !== event.event || row.tool !== extractTool(event) || !row.id) continue;
+  for (const row of rows) {
+    for (const event of events) {
+      if (row.event !== event.event || row.tool !== extractTool(event)) continue;
       const later = Date.parse(row.ts) - Date.parse(event.ts);
       if (later >= -MATCH_MS && later <= (row.tool ? TOOL_LATE_MS : MATCH_MS)) {
         pairs.push({ event, row, apart: Math.abs(later) });
       }
     }
   }
-  const events = new Set<AngelEyeEvent>();
-  const rows = new Set<IndexRow>();
+  const used = new Set<AngelEyeEvent>();
+  const out = new Map<IndexRow, AngelEyeEvent>();
   for (const { event, row } of pairs.sort((a, b) => a.apart - b.apart)) {
-    if (events.has(event) || rows.has(row)) continue;
-    event.id = row.id;
-    events.add(event);
-    rows.add(row);
+    if (used.has(event) || out.has(row)) continue;
+    used.add(event);
+    out.set(row, event);
   }
-  return rows;
+  return out;
+}
+
+/** Give each put-back event the id of the lost row it stands for. Returns the rows given out. */
+function reuseLostIds(added: AngelEyeEvent[], lost: IndexRow[]): Set<IndexRow> {
+  const pairs = pairRows(
+    added,
+    lost.filter((r) => r.id)
+  );
+  for (const [row, event] of pairs) event.id = row.id;
+  return new Set(pairs.keys());
 }
 
 /**
@@ -400,8 +434,18 @@ const emptyReport = () => ({
   refused: 0,
   prompts: { before: 0, after: 0 },
   toolCalls: { before: 0, after: 0 },
-  added: { events: 0, lostIdReused: 0, newId: 0, indexRows: 0, newFiles: 0 },
-  lost: { sessions: 0, events: 0, cameBack: 0, cannot: {} as Record<string, number> },
+  added: { events: 0, helperCalls: 0, lostIdReused: 0, newId: 0, indexRows: 0, newFiles: 0 },
+  /** Index rows with no row of that id in the files. The four counts below add up to `events`. */
+  lost: {
+    sessions: 0,
+    events: 0,
+    storedUnderAnotherId: 0,
+    alreadyRepaired: 0,
+    cameBack: 0,
+    cannot: {} as Record<string, number>,
+  },
+  /** Sessions showing more prompts than the raw file holds typed messages. */
+  moreThanRaw: { before: 0, after: 0 },
   noRawFile: { withLostEvents: 0, inRegistry: 0 },
   stillShort: { sessions: 0, prompts: 0, reasons: {} as Record<string, number> },
 });
@@ -412,8 +456,8 @@ const count = (lines: EventLine[], type: string) =>
   lines.filter((l) => l.event?.event === type).length;
 const promptTexts = (lines: EventLine[]) =>
   lines.flatMap((l) => (l.event?.event === 'user_prompt' ? [String(l.event.prompt ?? '')] : []));
-const bump = (record: Record<string, number>, key: string) => {
-  record[key] = (record[key] ?? 0) + 1;
+const bump = (record: Record<string, number>, key: string, by = 1) => {
+  if (by > 0) record[key] = (record[key] ?? 0) + by;
 };
 
 export async function repair({ dataDir, projectsDir, write }: Options): Promise<Report> {
@@ -447,36 +491,52 @@ export async function repair({ dataDir, projectsDir, write }: Options): Promise<
     const current = parseLines(sessions ?? Buffer.alloc(0));
     const view = mergeLines(archived, current);
     const indexed = index.get(id) ?? [];
+    // What was lost is judged on the files as they were before any repair, so every run agrees
+    const asItWas = (lines: EventLine[]) => lines.filter((l) => !l.event?.repaired);
+    const [oldArchived, oldCurrent] = [asItWas(archived), asItWas(current)];
     // With no file at all, the whole session is missing rather than some of it
-    const lost = archive || sessions ? lostRows(indexed, [...archived, ...current]) : [];
+    const unfound = archive || sessions ? lostRows(indexed, [...oldArchived, ...oldCurrent]) : [];
+    const importerCopies = mergeLines(oldArchived, oldCurrent).flatMap((l) =>
+      l.event?.source === 'transcript' ? [l.event] : []
+    );
+    const elsewhere = pairRows(importerCopies, unfound);
+    const putBackIds = new Set(
+      [...archived, ...current].flatMap((l) => (l.event?.repaired ? [l.event.id] : []))
+    );
+    const gone = unfound.filter((r) => !elsewhere.has(r));
+    const lost = gone.filter((r) => !putBackIds.has(r.id));
+    if (unfound.length > 0) report.lost.sessions++;
+    report.lost.events += unfound.length;
+    report.lost.storedUnderAnotherId += elsewhere.size;
+    report.lost.alreadyRepaired += gone.length - lost.length;
 
-    const rawPaths = [join(dataDir, 'raw-transcripts', `${id}.jsonl`), live.get(id)];
+    const rawPaths = [join(dataDir, 'raw-transcripts', `${id}.jsonl`), live.files.get(id)];
     const entries = await rawEntries(rawPaths.filter((p) => p !== undefined));
     if (!entries) {
       if (registry[id]) report.noRawFile.inRegistry++;
       if (lost.length > 0) {
         report.noRawFile.withLostEvents++;
-        report.lost.sessions++;
-        report.lost.events += lost.length;
         for (const row of lost) bump(report.lost.cannot, row.event);
       }
       continue;
     }
+    const over = (lines: EventLine[]) => Number(promptGap(entries, promptTexts(lines)) < 0);
+    report.moreThanRaw.before += over(view);
     const short = missingPrompts(entries, promptTexts(view));
-    if (lost.length === 0 && short === 0) continue;
+    if (lost.length === 0 && short === 0) {
+      report.moreThanRaw.after += over(view);
+      continue;
+    }
 
     report.candidates++;
-    if (lost.length > 0) {
-      report.lostCandidates++;
-      report.lost.sessions++;
-      report.lost.events += lost.length;
-    }
+    if (lost.length > 0) report.lostCandidates++;
     if (short > 0) {
       report.shortCandidates[registry[id]?.source === 'transcript' ? 'imported' : 'recordedLive']++;
     }
     report.prompts.before += count(view, 'user_prompt');
     report.toolCalls.before += count(view, 'tool_use');
     const unchanged = () => {
+      report.moreThanRaw.after += over(view);
       report.prompts.after += count(view, 'user_prompt');
       report.toolCalls.after += count(view, 'tool_use');
     };
@@ -486,9 +546,7 @@ export async function repair({ dataDir, projectsDir, write }: Options): Promise<
       report.skippedActive++;
       unchanged();
       const skipped = 'in a skipped, active session';
-      if (lost.length > 0) {
-        report.lost.cannot[skipped] = (report.lost.cannot[skipped] ?? 0) + lost.length;
-      }
+      bump(report.lost.cannot, skipped, lost.length);
       if (short > 0) {
         report.stillShort.sessions++;
         report.stillShort.prompts += short;
@@ -502,6 +560,21 @@ export async function repair({ dataDir, projectsDir, write }: Options): Promise<
     const sessionsOnly = new Set(archive ? view.filter((l) => !archivedSet.has(l)) : []);
     const added = toPutBack(view, sessionsOnly, raw.events, summariesOf(entries));
     const reused = reuseLostIds(added, lost);
+
+    // Helper agents' calls go back only where the index has a lost row for one
+    const calls = lost.filter((r) => !reused.has(r) && r.event === 'tool_use' && r.id);
+    if (calls.length > 0 && live.folders.has(id)) {
+      const held = new Set([...archived, ...current].flatMap((l) => l.event?.tool_use_id ?? []));
+      for (const event of added) if (event.tool_use_id) held.add(event.tool_use_id);
+      const theirs = (await helperCalls(id, live.folders.get(id)!)).filter(
+        (e) => !(e.tool_use_id && held.has(e.tool_use_id))
+      );
+      for (const [row, event] of pairRows(theirs, calls)) {
+        event.id = row.id;
+        reused.add(row);
+        added.push(event);
+      }
+    }
     for (const event of added) {
       event.repaired = now.toISOString();
       if (![...reused].some((r) => r.id === event.id)) event.id = `${NEW_ID}${randomUUID()}`;
@@ -517,14 +590,12 @@ export async function repair({ dataDir, projectsDir, write }: Options): Promise<
     if (!losesNothing(view, after)) {
       report.refused++;
       unchanged();
-      const refused = 'in a session that was refused';
-      if (lost.length > 0) {
-        report.lost.cannot[refused] = (report.lost.cannot[refused] ?? 0) + lost.length;
-      }
+      bump(report.lost.cannot, 'in a session that was refused', lost.length);
       continue;
     }
     report.lost.cameBack += reused.size;
     for (const row of lost) if (!reused.has(row)) bump(report.lost.cannot, row.event);
+    report.moreThanRaw.after += over(after);
     report.prompts.after += count(after, 'user_prompt');
     report.toolCalls.after += count(after, 'tool_use');
 
@@ -547,6 +618,7 @@ export async function repair({ dataDir, projectsDir, write }: Options): Promise<
     const rows = added.flatMap((e) => (known.has(e.id) ? [] : (toRow(e) ?? [])));
     report.touched++;
     report.added.events += added.length;
+    report.added.helperCalls += added.filter((e) => e.agent_id).length;
     report.added.lostIdReused += reused.size;
     report.added.newId += added.length - reused.size;
     report.added.indexRows += indexData ? rows.length : 0;

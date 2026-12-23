@@ -43,6 +43,8 @@ const rows = async (p = path('archive')) =>
   (await read(p))
     .split('\n')
     .flatMap((l) => (l.startsWith('{"') && l.endsWith('}') ? [JSON.parse(l)] : []));
+const rawFile = (...entries: object[]) =>
+  writeFile(join(projectsDir, '-made-up', 's.jsonl'), jsonl(entries));
 const indexRow = (second: number, event: string, tool: string, id: string) =>
   ['s', at(second), event, tool, id].join('\t') + '\n';
 
@@ -137,8 +139,6 @@ describe('repair', () => {
 
   const imported = (id: string, second: number, extra: object = {}) =>
     stored(id, second, { source: 'transcript', ...extra });
-  const rawFile = (...entries: object[]) =>
-    writeFile(join(projectsDir, '-made-up', 's.jsonl'), jsonl(entries));
   const texts = async () => (await rows()).flatMap((r) => r.prompt ?? []);
 
   it('does not let a newly found message take the row another one is stored as', async () => {
@@ -278,7 +278,10 @@ describe('a session with hook rows in archive/ and importer copies in sessions/'
       jsonl([said('u1', 0, 'first question'), ...raw])
     );
     // The index remembers the call at 10, which is what makes this session one to repair
-    await writeFile(indexPath(), indexRow(11, 'tool_use', 'Bash', 'lost-call'));
+    await writeFile(
+      indexPath(),
+      indexRow(11, 'tool_use', 'Bash', 'lost-1') + indexRow(12, 'tool_use', 'Bash', 'lost-2')
+    );
   }
 
   const view = async () =>
@@ -302,6 +305,78 @@ describe('a session with hook rows in archive/ and importer copies in sessions/'
     expect(report.refused).toBe(0);
     expect(await callTimes()).toEqual([at(10), at(10)]);
     expect((await run()).added.events).toBe(0);
+  });
+});
+
+describe('lost index rows the report can account for', () => {
+  const importerCopy = (id: string, second: number) => ({
+    ...stored(id, second, { event: 'tool_use', tool: 'Bash' }),
+    source: 'transcript',
+  });
+  const helper = (file: string, ...entries: object[]) =>
+    writeFile(join(projectsDir, '-made-up', 's', 'subagents', file), jsonl(entries));
+  const helperCall = (id: string, second: number, name = 'Grep') => ({
+    ...called(id, second, name),
+    agentId: 'agent-7',
+    isSidechain: true,
+  });
+
+  beforeEach(async () => {
+    await mkdir(join(projectsDir, '-made-up', 's', 'subagents'), { recursive: true });
+  });
+
+  it('says which are stored already under another id, one for one', async () => {
+    await writeFile(path('archive'), jsonl([stored('p1', 0, { prompt: 'first question' })]));
+    await writeFile(path('sessions'), jsonl([importerCopy('c1', 30)]));
+    await utimes(path('sessions'), new Date(0), new Date(0));
+    await rawFile(said('u1', 0, 'first question'), called('call-1', 30));
+    await writeFile(
+      indexPath(),
+      indexRow(31, 'tool_use', 'Bash', 'gone-1') + indexRow(32, 'tool_use', 'Bash', 'gone-2')
+    );
+    const report = await run();
+    expect(report.lost).toMatchObject({
+      events: 2,
+      storedUnderAnotherId: 1,
+      cameBack: 0,
+      cannot: { tool_use: 1 },
+    });
+  });
+
+  it("puts back a helper's call only for a lost row, with its id and agent", async () => {
+    await writeFile(indexPath(), indexRow(50, 'tool_use', 'Grep', 'lost-grep'));
+    await helper(
+      'agent-7.jsonl',
+      helperCall('h1', 49),
+      helperCall('h2', 49),
+      helperCall('h3', 9000)
+    );
+    const report = await run();
+    const put = (await rows()).filter((r) => r.tool === 'Grep');
+    expect(put).toHaveLength(1);
+    expect(put[0]).toMatchObject({ id: 'lost-grep', agent_id: 'agent-7', tool_use_id: 'h1' });
+    expect(put[0].repaired).toBeDefined();
+    expect(report.added.helperCalls).toBe(1);
+    expect((await run()).added.events).toBe(0);
+  });
+
+  it('imports no helper call when the index has lost nothing for it', async () => {
+    await writeFile(indexPath(), '');
+    await helper('agent-7.jsonl', helperCall('h1', 49));
+    await run();
+    expect((await rows()).filter((r) => r.tool === 'Grep')).toHaveLength(0);
+  });
+
+  it('counts sessions showing more prompts than the raw file holds', async () => {
+    await writeFile(
+      path('archive'),
+      jsonl([
+        stored('p1', 0, { prompt: 'first question' }),
+        stored('n', 5, { prompt: 'a notification' }),
+        stored('n2', 6, { prompt: 'another' }),
+      ])
+    );
+    expect((await run()).moreThanRaw).toEqual({ before: 1, after: 1 });
   });
 });
 
