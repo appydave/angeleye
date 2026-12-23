@@ -90,7 +90,12 @@ export async function readRegistry(): Promise<Registry> {
 // Serial write queue — prevents lost-update race when concurrent sessions post hooks simultaneously
 let writeQueue: Promise<void> = Promise.resolve();
 
-export function updateRegistry(sessionId: string, updates: Partial<RegistryEntry>): Promise<void> {
+/** Updates that depend on the row are given as a function, which reads it in the same queued step. */
+type RegistryUpdates =
+  | Partial<RegistryEntry>
+  | ((row: RegistryEntry | undefined) => Partial<RegistryEntry>);
+
+export function updateRegistry(sessionId: string, updates: RegistryUpdates): Promise<void> {
   writeQueue = writeQueue
     .then(() => _doUpdateRegistry(sessionId, updates))
     .catch((err) => {
@@ -99,12 +104,10 @@ export function updateRegistry(sessionId: string, updates: Partial<RegistryEntry
   return writeQueue;
 }
 
-async function _doUpdateRegistry(
-  sessionId: string,
-  updates: Partial<RegistryEntry>
-): Promise<void> {
+async function _doUpdateRegistry(sessionId: string, change: RegistryUpdates): Promise<void> {
   try {
     const registry = await readRegistry();
+    const updates = typeof change === 'function' ? change(registry[sessionId]) : change;
     const existing = registry[sessionId] ?? {};
 
     // Self-heal sparse entries: fill in missing fields from incoming data
