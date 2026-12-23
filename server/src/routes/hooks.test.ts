@@ -8,6 +8,7 @@ import type { AngelEyeEvent, RegistryEntry } from '@appystack/shared';
 import { SOCKET_EVENTS } from '@appystack/shared';
 import { _setDataDir, initAngelEyeDirs } from '../services/registry.service.js';
 import { createHooksRouter, drainHookQueue } from './hooks.js';
+import { loadSession } from '../services/session-events.js';
 
 const mockIo = { emit: vi.fn() };
 
@@ -857,5 +858,49 @@ describe('POST /hooks/PostToolUseFailure — keeps what failed', () => {
       error: 'Exit code 1: missing script',
     });
     expect(event?.input_hash).toMatch(/^[0-9a-f]{12}$/);
+  });
+});
+
+describe('posts passed on by the hook holder', () => {
+  const ID = '00000000-0000-4000-8000-000000000001';
+  const post = (session: string, headers: Record<string, string>) =>
+    request(app).post('/hooks/UserPromptSubmit').set(headers).send({ session_id: session });
+
+  it('takes the time the post first arrived, and its id', async () => {
+    const at = new Date(Date.now() - 3_600_000).toISOString();
+    await post('ses-held', { 'x-angeleye-received-at': at, 'x-angeleye-event-id': ID });
+    expect((await readSessionEvents('ses-held'))[0]).toMatchObject({ ts: at, id: ID });
+  });
+
+  it.each([
+    ['not a time', 'yesterday'],
+    ['in the future', new Date(Date.now() + 60_000).toISOString()],
+    ['over a day old', new Date(Date.now() - 25 * 3_600_000).toISOString()],
+  ])('stamps now when the header is %s', async (_name, header) => {
+    const before = Date.now();
+    await post('ses-bad', { 'x-angeleye-received-at': header });
+    const [event] = await readSessionEvents('ses-bad');
+    expect(Date.parse(event!.ts)).toBeGreaterThanOrEqual(before);
+    expect(Date.parse(event!.ts)).toBeLessThanOrEqual(Date.now());
+  });
+
+  it('stores a post sent again only once, also after the session was archived', async () => {
+    const headers = { 'x-angeleye-event-id': ID, 'x-angeleye-resend': '1' };
+    await post('ses-again', headers);
+    await post('ses-again', headers);
+    expect(await readSessionEvents('ses-again')).toHaveLength(1);
+    await request(app).post('/hooks/SessionEnd').send({ session_id: 'ses-again' });
+    await drainHookQueue();
+    await post('ses-again', headers);
+    await drainHookQueue();
+    expect((await loadSession('ses-again'))!.all.filter((e) => e.id === ID)).toHaveLength(1);
+  });
+
+  it('answers the drain question once what it accepted is stored', async () => {
+    await post('ses-drain', {});
+    const res = await request(app).get('/hooks/drain').expect(200);
+    expect(res.body).toEqual({ drained: true });
+    const file = join(testDir, 'sessions', 'session-ses-drain.jsonl');
+    expect(await readFile(file, 'utf-8')).toContain('user_prompt');
   });
 });

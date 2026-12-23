@@ -9,6 +9,7 @@ import compression from 'compression';
 import cors from 'cors';
 import { env } from './config/env.js';
 import { logger } from './config/logger.js';
+import { listenersToClear } from './config/listeners.js';
 import { requestLogger } from './middleware/requestLogger.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { apiLimiter } from './middleware/rateLimiter.js';
@@ -169,10 +170,10 @@ function cleanupPort(port: number | string): void {
   try {
     // Listeners only: without -sTCP:LISTEN, lsof also names every program connected to the port,
     // so a restart would kill -9 a browser that has AngelEye open.
-    const result = execSync(`lsof -nP -tiTCP:${port} -sTCP:LISTEN 2>/dev/null || true`, {
+    const result = execSync(`lsof -nP -iTCP:${port} -sTCP:LISTEN -F ptn 2>/dev/null || true`, {
       encoding: 'utf-8',
     });
-    const pids = result.trim().split('\n').filter(Boolean);
+    const pids = listenersToClear(result, env.HOST, port);
     if (pids.length > 0) {
       logger.info(`Cleaning up port ${port}: killing PIDs ${pids.join(', ')}`);
       for (const pid of pids) {
@@ -207,12 +208,11 @@ if (!env.isTest && !process.env.VITEST) {
     // Auto-heal: catch up on sessions missed while server was down
     backfillTranscripts()
       .then((result) => {
-        if (result.imported > 0) {
-          logger.info(
-            { imported: result.imported, skipped: result.skipped },
-            'Startup backfill complete'
-          );
-        }
+        // Logged even when nothing was imported: it says it is safe to run a repair
+        logger.info(
+          { imported: result.imported, skipped: result.skipped },
+          'Startup backfill complete'
+        );
       })
       .catch((err: unknown) => {
         logger.warn({ err }, 'Startup backfill failed (non-fatal)');

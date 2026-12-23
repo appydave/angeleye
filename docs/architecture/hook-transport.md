@@ -269,3 +269,26 @@ The con is real (it's how we discovered the AppyCtrl backup bug earlier in this 
 The skill's safety scan identifies AngelEye entries by `localhost:5051` appearing in either `command` (curl) or `url` (http). This means: even though HTTP is currently rejected, running the skill on a machine that somehow still has HTTP-shaped entries (from an aborted migration) is safe — they'll be replaced with curl-shaped entries cleanly.
 
 If a future re-test re-introduces HTTP and you have machines that disagree on transport, that's also fine — AngelEye's server endpoint is unchanged. Transport is purely a client-side concern.
+
+## Restarting, or repairing, without losing events
+
+The hooks are `curl --max-time 1 http://localhost:5051/…`: a post that fails is gone. The server listens
+on `127.0.0.1`, and curl tries `::1` first, so `scripts/hold-hooks.ts` listens on `[::1]:5051` while a
+command runs, saves each post to `~/.claude/angeleye-hold/`, then passes them on in order with the time
+each arrived (`x-angeleye-received-at`, honoured up to a day).
+
+```bash
+# restart
+npx tsx scripts/hold-hooks.ts -- my-app restart angeleye
+# repair: first wait for "Startup backfill complete" in .logs/server.log
+npx tsx scripts/repair-sessions.ts --data "$HOME/.claude/angeleye" --live          # report only
+npx tsx scripts/hold-hooks.ts -- npx tsx scripts/repair-sessions.ts --data "$HOME/.claude/angeleye" --live --write
+# undo
+npx tsx scripts/hold-hooks.ts -- npx tsx scripts/repair-sessions.ts --data "$HOME/.claude/angeleye" --live --write --undo
+# if the holder was stopped part way, it printed the file
+npx tsx scripts/hold-hooks.ts --replay <file>
+```
+
+The holder does not let go until a server that takes the arrival time is healthy. While it holds, the
+web page cannot reach the server. A listener on `[::1]` alone is left alone by the server's port clean-up,
+`start.sh` and `app.sh`.

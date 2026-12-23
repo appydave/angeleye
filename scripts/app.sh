@@ -62,7 +62,10 @@ clear_stale_socket() {
   fi
 }
 
-port_owner() { lsof -i ":$1" -sTCP:LISTEN 2>/dev/null | awk 'NR==2{print $1" (pid "$2")"}'; }
+# A listener on the server port's [::1] alone is the hook holder (scripts/hold-hooks.ts): not in the way.
+port_owner() {
+  lsof -nP -i ":$1" -sTCP:LISTEN 2>/dev/null | grep -vF "[::1]:${SERVER_PORT}" | awk '$2 != "PID"{print $1" (pid "$2")"; exit}'
+}
 
 cmd_start() {
   if healthy; then

@@ -63,8 +63,9 @@ function lineage(path: string): string[] {
  * Why `dir` may not be used, or null. Compared by device and inode, so a link or a different spelling
  * of the same folder is still the same folder.
  */
-export function liveDataRefusal(dir: string): string | null {
+export function liveDataRefusal(dir: string, allowedHome?: string): string | null {
   for (const home of new Set([homedir(), userInfo().homedir])) {
+    if (home === allowedHome) continue;
     const live = join(home, '.claude', 'angeleye');
     const liveId = identityOf(live);
     if (!liveId) continue;
@@ -82,8 +83,9 @@ export function liveDataRefusal(dir: string): string | null {
   return null;
 }
 
-function assertNotLive(dir: string): void {
-  const refusal = liveDataRefusal(dir);
+/** `live`: the caller has checked this is the live folder itself and that hooks are held. */
+function assertNotLive(dir: string, live = false): void {
+  const refusal = liveDataRefusal(dir, live ? homedir() : undefined);
   if (refusal) throw new Error(refusal);
   if (!identityOf(join(dir, 'registry.json'))) {
     throw new Error(`${dir} has no registry.json: not an AngelEye data folder`);
@@ -420,6 +422,7 @@ export interface Options {
   dataDir: string;
   projectsDir: string;
   write: boolean;
+  live?: boolean;
 }
 
 const emptyReport = () => ({
@@ -460,8 +463,13 @@ const bump = (record: Record<string, number>, key: string, by = 1) => {
   if (by > 0) record[key] = (record[key] ?? 0) + by;
 };
 
-export async function repair({ dataDir, projectsDir, write }: Options): Promise<Report> {
-  assertNotLive(dataDir);
+export async function repair({
+  dataDir,
+  projectsDir,
+  write,
+  live: onLive,
+}: Options): Promise<Report> {
+  assertNotLive(dataDir, onLive);
   const registry = JSON.parse(await readFile(join(dataDir, 'registry.json'), 'utf-8')) as Record<
     string,
     { source?: string }
@@ -641,8 +649,8 @@ export async function repair({ dataDir, projectsDir, write }: Options): Promise<
 // ── Undo ─────────────────────────────────────────────────────────────────────
 
 /** Take out every line that carries `repaired`, and the index rows that were added for them. */
-export async function undo({ dataDir, write }: { dataDir: string; write: boolean }) {
-  assertNotLive(dataDir);
+export async function undo({ dataDir, write, live }: Omit<Options, 'projectsDir'>) {
+  assertNotLive(dataDir, live);
   const result = { files: 0, events: 0, indexRows: 0 };
   const newIds = new Set<string>();
 
