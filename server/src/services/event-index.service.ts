@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { AngelEyeEvent } from '@appystack/shared';
 import { logger } from '../config/logger.js';
 import { _sessionsDir, _archiveDir, getDataDir } from './registry.service.js';
+import { loadSession } from './session-events.js';
 
 /**
  * Cross-session event index.
@@ -118,20 +119,6 @@ function parseRow(line: string): EventLocator | null {
   return { session_id, ts, event, tool: tool || undefined, id: id ?? '' };
 }
 
-async function readJsonlEvents(filePath: string): Promise<Partial<AngelEyeEvent>[]> {
-  const raw = await readFile(filePath, 'utf-8');
-  const out: Partial<AngelEyeEvent>[] = [];
-  for (const line of raw.split('\n')) {
-    if (line.trim() === '') continue;
-    try {
-      out.push(JSON.parse(line) as Partial<AngelEyeEvent>);
-    } catch {
-      // Skip torn/partial lines rather than failing the whole file.
-    }
-  }
-  return out;
-}
-
 /**
  * Rebuild the index from every session file on disk.
  *
@@ -154,8 +141,7 @@ export async function buildIndex(): Promise<IndexMeta> {
     buffer = [];
   };
 
-  // Live sessions first so an in-progress session's rows land before its
-  // archived copy, if both somehow exist.
+  // A session with a file in both places is indexed once, from the two joined.
   const seen = new Set<string>();
 
   for (const dir of dirs) {
@@ -169,25 +155,22 @@ export async function buildIndex(): Promise<IndexMeta> {
     }
 
     for (const entry of entries) {
-      if (!entry.endsWith('.jsonl')) continue;
-      if (seen.has(entry)) continue;
-      seen.add(entry);
+      const sessionId = /^session-(.+)\.jsonl$/.exec(entry)?.[1];
+      if (!sessionId || seen.has(sessionId)) continue;
+      seen.add(sessionId);
 
-      try {
-        const events = await readJsonlEvents(join(dir, entry));
-        for (const event of events) {
-          const row = toRow(event);
-          if (row) {
-            buffer.push(row);
-            eventsIndexed++;
-          }
+      // An unreadable file is logged by the reader and must not abort the whole build.
+      const session = await loadSession(sessionId);
+      if (!session) continue;
+      for (const event of session.events) {
+        const row = toRow(event);
+        if (row) {
+          buffer.push(row);
+          eventsIndexed++;
         }
-        filesIndexed++;
-        if (buffer.length >= 5000) await flush();
-      } catch (err) {
-        // One unreadable session must not abort the whole build.
-        logger.warn({ err, entry }, 'event-index: skipped unreadable session file');
       }
+      filesIndexed++;
+      if (buffer.length >= 5000) await flush();
     }
   }
 
@@ -326,32 +309,20 @@ export async function hydrate(locators: EventLocator[]): Promise<AngelEyeEvent[]
   const resolved = new Map<string, AngelEyeEvent>();
 
   for (const [sessionId, locs] of bySession) {
-    const filename = `session-${sessionId}.jsonl`;
-    const candidates = [join(_sessionsDir(), filename), join(_archiveDir(), filename)];
+    const session = await loadSession(sessionId);
+    if (!session) continue;
 
-    let events: Partial<AngelEyeEvent>[] | null = null;
-    for (const filePath of candidates) {
-      if (!existsSync(filePath)) continue;
-      try {
-        events = await readJsonlEvents(filePath);
-        break;
-      } catch (err) {
-        logger.warn({ err, sessionId }, 'event-index: hydrate failed to read session');
-      }
-    }
-    if (!events) continue;
-
-    const byId = new Map<string, Partial<AngelEyeEvent>>();
-    const byTsEvent = new Map<string, Partial<AngelEyeEvent>>();
-    for (const event of events) {
+    const byId = new Map<string, AngelEyeEvent>();
+    const byTsEvent = new Map<string, AngelEyeEvent>();
+    // Later wins: the archive's row over a sessions/ row with the same id.
+    for (const event of session.all) {
       if (event.id) byId.set(event.id, event);
-      byTsEvent.set(`${event.ts}|${event.event}`, event);
     }
+    for (const event of session.events) byTsEvent.set(`${event.ts}|${event.event}`, event);
 
     for (const loc of locs) {
       const found = (loc.id && byId.get(loc.id)) || byTsEvent.get(`${loc.ts}|${loc.event}`);
-      if (found)
-        resolved.set(`${loc.session_id}|${loc.ts}|${loc.event}|${loc.id}`, found as AngelEyeEvent);
+      if (found) resolved.set(`${loc.session_id}|${loc.ts}|${loc.event}|${loc.id}`, found);
     }
   }
 

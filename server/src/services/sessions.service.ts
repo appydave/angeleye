@@ -1,4 +1,4 @@
-import { readFile, rename, appendFile, access, copyFile, rm } from 'node:fs/promises';
+import { readFile, writeFile, rename, appendFile, access, copyFile, rm } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
@@ -15,6 +15,7 @@ import {
 } from './registry.service.js';
 import { appendToIndex } from './event-index.service.js';
 import { encodeProjectPath } from './claude-paths.js';
+import { readLines, mergeLines, loadSession } from './session-events.js';
 
 export async function writeEvent(event: AngelEyeEvent): Promise<void> {
   const filePath = join(_sessionsDir(), `session-${event.session_id}.jsonl`);
@@ -31,26 +32,7 @@ export async function writeEvent(event: AngelEyeEvent): Promise<void> {
 }
 
 export async function getSessionEvents(sessionId: string): Promise<AngelEyeEvent[]> {
-  const filename = `session-${sessionId}.jsonl`;
-  // Try live sessions first, then archive (so reclassification covers both)
-  const candidates = [join(_sessionsDir(), filename), join(_archiveDir(), filename)];
-  for (const filePath of candidates) {
-    try {
-      const raw = await readFile(filePath, 'utf-8');
-      return raw
-        .split('\n')
-        .filter((line) => line.trim() !== '')
-        .map((line) => JSON.parse(line) as AngelEyeEvent);
-    } catch (err) {
-      const nodeErr = err as NodeJS.ErrnoException;
-      if (nodeErr.code !== 'ENOENT') {
-        logger.error({ err, sessionId }, 'Failed to read session events');
-        return [];
-      }
-      // ENOENT — try next candidate
-    }
-  }
-  return [];
+  return (await loadSession(sessionId))?.events ?? [];
 }
 
 export async function writeSessionName(
@@ -146,19 +128,10 @@ export async function getRawTranscript(
     return { lines, total: lines.length, source: 'upstream-backup' };
   }
 
-  // 3. AngelEye event archive (same as /events but unfiltered — no thinking blocks)
-  for (const archivePath of [
-    join(_archiveDir(), `session-${sessionId}.jsonl`),
-    join(_sessionsDir(), `session-${sessionId}.jsonl`),
-  ]) {
-    if (existsSync(archivePath)) {
-      const raw = await readFile(archivePath, 'utf-8');
-      const lines = raw
-        .split('\n')
-        .filter((l) => l.trim() !== '')
-        .map((l) => JSON.parse(l) as unknown);
-      return { lines, total: lines.length, source: 'archive' };
-    }
+  // 3. AngelEye's own events (same as /events but unfiltered — no thinking blocks)
+  const session = await loadSession(sessionId);
+  if (session) {
+    return { lines: session.events, total: session.events.length, source: 'archive' };
   }
 
   return null;
@@ -250,11 +223,35 @@ export async function backupUpstreamJSONL(sessionId: string, projectDir: string)
   }
 }
 
+/**
+ * Move a session's events to the archive. A resumed session already has an archive file, so the two
+ * are joined into a temporary file that is renamed over it, and only then is the sessions/ file
+ * removed: stopping at any step loses nothing, and doing it again adds nothing.
+ */
 export async function archiveSession(sessionId: string): Promise<void> {
   const src = join(_sessionsDir(), `session-${sessionId}.jsonl`);
   const dest = join(_archiveDir(), `session-${sessionId}.jsonl`);
   try {
-    await rename(src, dest);
+    const archived = await readLines(dest);
+    if (archived === null) {
+      await rename(src, dest);
+    } else {
+      const live = await readLines(src);
+      if (live === null) throw new Error(`No events to archive for session ${sessionId}`);
+      const newline = Buffer.from('\n');
+      const data = Buffer.concat(mergeLines(archived, live).flatMap((l) => [l.raw, newline]));
+      const tmp = `${dest}.${randomUUID()}.tmp`;
+      try {
+        await writeFile(tmp, data, { flush: true });
+        await rename(tmp, dest);
+      } finally {
+        await rm(tmp, { force: true });
+      }
+      // The archive now holds everything, so a failure here costs nothing: the next one repeats it.
+      await rm(src).catch((err) =>
+        logger.warn({ err, sessionId }, 'Archived, but could not remove the sessions/ file')
+      );
+    }
     logger.info({ sessionId, dest }, 'Session archived');
   } catch (err) {
     logger.error({ err, sessionId }, 'Failed to archive session');
