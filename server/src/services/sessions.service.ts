@@ -1,4 +1,7 @@
-import { readFile, writeFile, rename, appendFile, access } from 'node:fs/promises';
+import { readFile, rename, appendFile, access, copyFile, rm } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { promisify } from 'node:util';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { existsSync } from 'node:fs';
@@ -161,6 +164,26 @@ export async function getRawTranscript(
   return null;
 }
 
+/**
+ * Replace `dest` with a copy of `src` that shares its disk blocks (`cp -c`, APFS).
+ * Never fs.COPYFILE_FICLONE: on macOS it makes a full copy without saying so.
+ * Built beside `dest` and renamed over it, so a reader never sees half a file.
+ */
+async function replaceWithSharedCopy(src: string, dest: string): Promise<void> {
+  const tmp = `${dest}.${randomUUID()}.tmp`;
+  try {
+    try {
+      await promisify(execFile)('/bin/cp', ['-c', src, tmp]);
+    } catch (err) {
+      logger.warn({ err, src }, 'Shared copy failed, writing a full copy');
+      await copyFile(src, tmp);
+    }
+    await rename(tmp, dest);
+  } finally {
+    await rm(tmp, { force: true });
+  }
+}
+
 export async function backupUpstreamJSONL(sessionId: string, projectDir: string): Promise<void> {
   if (!projectDir) {
     logger.warn({ sessionId }, 'backupUpstreamJSONL skipped: empty projectDir');
@@ -187,8 +210,8 @@ export async function backupUpstreamJSONL(sessionId: string, projectDir: string)
   // `session_end`). The latest copy is always the most complete.
 
   try {
-    const raw = await readFile(upstreamPath, 'utf-8');
-    await writeFile(destPath, raw, 'utf-8');
+    await replaceWithSharedCopy(upstreamPath, destPath);
+    const raw = await readFile(destPath, 'utf-8');
     logger.info(
       { sessionId, destPath, bytes: raw.length },
       'backupUpstreamJSONL ok: upstream JSONL backed up'

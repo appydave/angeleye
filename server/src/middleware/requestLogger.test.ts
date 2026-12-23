@@ -1,8 +1,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import express from 'express';
 import request from 'supertest';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { mkdtemp, mkdir, rm } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { requestLogger } from './requestLogger.js';
-import { logger } from '../config/logger.js';
 
 function buildApp() {
   const app = express();
@@ -38,74 +44,85 @@ describe('requestLogger middleware', () => {
     const res = await request(buildApp()).get('/server-error');
     expect(res.status).toBe(500);
   });
-
-  it('assigns a unique request id', async () => {
-    const app = buildApp();
-    const res1 = await request(app).get('/ok');
-    const res2 = await request(app).get('/ok');
-    // Both requests succeed; id is internal but pino-http attaches nothing to body
-    expect(res1.status).toBe(200);
-    expect(res2.status).toBe(200);
-  });
 });
 
 describe('requestLogger customLogLevel', () => {
-  // pino-http calls methods on a child logger created via logger.child({req}).
-  // We intercept logger.child to return a controlled mock so we can assert
-  // which log level method is actually invoked for each HTTP status code.
-
-  interface ChildMock {
-    info: ReturnType<typeof vi.fn>;
-    warn: ReturnType<typeof vi.fn>;
-    error: ReturnType<typeof vi.fn>;
-    child: ReturnType<typeof vi.fn>;
-  }
-
-  let childMock: ChildMock;
+  // Request lines are written by pino-http's own child of the app logger.
+  let info: ReturnType<typeof vi.spyOn>;
+  let warn: ReturnType<typeof vi.spyOn>;
+  let error: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
-    childMock = {
-      info: vi.fn(),
-      warn: vi.fn(),
-      error: vi.fn(),
-      child: vi.fn(),
-    };
-    // child().child() may be called too — wire up nested child to same mock
-    childMock.child.mockReturnValue(childMock);
-    vi.spyOn(logger, 'child').mockReturnValue(
-      childMock as unknown as ReturnType<typeof logger.child>
-    );
+    info = vi.spyOn(requestLogger.logger, 'info');
+    warn = vi.spyOn(requestLogger.logger, 'warn');
+    error = vi.spyOn(requestLogger.logger, 'error');
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it('logs at info level for 2xx responses', async () => {
-    await request(buildApp()).get('/ok');
-    expect(childMock.info).toHaveBeenCalled();
-    expect(childMock.warn).not.toHaveBeenCalled();
-    expect(childMock.error).not.toHaveBeenCalled();
+  it.each([
+    ['2xx', '/ok', 'info'],
+    ['3xx', '/redirect', 'info'],
+    ['4xx', '/client-error', 'warn'],
+    ['5xx', '/server-error', 'error'],
+  ])('logs %s responses at the right level', async (_name, path, level) => {
+    await request(buildApp()).get(path).redirects(0);
+    expect(info).toHaveBeenCalledTimes(level === 'info' ? 1 : 0);
+    expect(warn).toHaveBeenCalledTimes(level === 'warn' ? 1 : 0);
+    expect(error).toHaveBeenCalledTimes(level === 'error' ? 1 : 0);
+  });
+});
+
+describe.each(['development', 'production'])('requestLogger output (%s)', (nodeEnv) => {
+  // A separate process, because the pretty form is written by a worker thread straight to stdout.
+  async function output(route: string): Promise<string[]> {
+    const dir = await mkdtemp(join(tmpdir(), 'angeleye-log-'));
+    try {
+      const cwd = join(dir, 'server'); // env.ts reads ../.env: there is none here
+      await mkdir(cwd);
+      const require = createRequire(import.meta.url);
+      const { stdout } = await promisify(execFile)(
+        process.execPath,
+        [
+          '--import',
+          require.resolve('tsx'),
+          fileURLToPath(new URL('../test/fixtures/log-one-request.ts', import.meta.url)),
+          route,
+        ],
+        { cwd, env: { PATH: process.env.PATH, NODE_ENV: nodeEnv } }
+      );
+      // eslint-disable-next-line no-control-regex
+      const plain = stdout.replace(/\u001b\[[0-9;]*m/g, '');
+      return plain.split('\n').filter((l) => l.trim() !== '');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }
+
+  const requestLines = (lines: string[]) => lines.filter((l) => /GET \/api\/thing/.test(l));
+
+  it('writes exactly one line, with no headers and no query string', async () => {
+    const lines = await output('ok');
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/GET \/api\/thing\/ok 200 \d+ms/);
+    expect(lines[0]).not.toMatch(
+      /headers|x-made-up-header|made-up-value|user-agent|accept|"host"|secret/i
+    );
   });
 
-  it('logs at info level for 3xx responses', async () => {
-    await request(buildApp()).get('/redirect').redirects(0);
-    expect(childMock.info).toHaveBeenCalled();
-    expect(childMock.warn).not.toHaveBeenCalled();
-    expect(childMock.error).not.toHaveBeenCalled();
+  it('writes one line for a 500 that has no error behind it', async () => {
+    const lines = await output('refused');
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/GET \/api\/thing\/refused 500 \d+ms/);
   });
 
-  it('logs at warn level for 4xx responses', async () => {
-    await request(buildApp()).get('/client-error');
-    expect(childMock.warn).toHaveBeenCalled();
-    expect(childMock.info).not.toHaveBeenCalled();
-    expect(childMock.error).not.toHaveBeenCalled();
-  });
-
-  it('logs at error level for 5xx responses', async () => {
-    await request(buildApp()).get('/server-error');
-    expect(childMock.error).toHaveBeenCalled();
-    expect(childMock.info).not.toHaveBeenCalled();
-    expect(childMock.warn).not.toHaveBeenCalled();
+  it('still logs a thrown error with its stack', async () => {
+    const lines = await output('boom');
+    expect(requestLines(lines)).toHaveLength(1);
+    expect(lines.join('\n')).toMatch(/made-up failure/);
+    expect(lines.join('\n')).toMatch(/at .*log-one-request\.ts/);
+    expect(lines.join('\n')).not.toMatch(/made-up-header/);
   });
 });
