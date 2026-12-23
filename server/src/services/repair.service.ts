@@ -249,7 +249,6 @@ function pairOff(
 
 const sameText = (e: AngelEyeEvent) =>
   e.event === 'user_prompt' && e.prompt ? e.prompt.trim() : undefined;
-const sameMoment = (e: AngelEyeEvent) => `${e.event}|${extractTool(e)}|${Date.parse(e.ts)}`;
 
 /**
  * The raw events that the stored lines don't have. A stored row that names its tool call or raw entry
@@ -275,11 +274,49 @@ function missingEvents(view: EventLine[], copies: AngelEyeEvent[], summaries: st
   const lines = new Set(candidates);
   const wanted = new Set(unnamed);
   pairOff(lines, wanted, sameText);
-  pairOff(lines, wanted, sameMoment);
+  pairOff(lines, wanted, moment);
   if (lines.size === 0) return [...wanted];
   return mergeLines([...lines], [...wanted].map(asLine)).flatMap((l) =>
     l.event && wanted.has(l.event) ? [l.event] : []
   );
+}
+
+const moment = (e: AngelEyeEvent) => `${e.event}|${extractTool(e)}|${Date.parse(e.ts)}`;
+
+/**
+ * missingEvents, allowing for how the joined view will read the result. An importer copy that is only
+ * in sessions/ is hidden by a put-back row of the same moment. So where a moment needs a row put back,
+ * such a copy can't also count as holding that event: the archive needs them all.
+ */
+function toPutBack(
+  view: EventLine[],
+  sessionsOnly: Set<EventLine>,
+  copies: AngelEyeEvent[],
+  summaries: string[]
+): AngelEyeEvent[] {
+  let lines = view;
+  for (;;) {
+    const added = missingEvents(lines, copies, summaries);
+    const moments = new Set(added.map(moment));
+    const next = lines.filter(
+      (l) => !(sessionsOnly.has(l) && l.event && moments.has(moment(l.event)))
+    );
+    if (next.length === lines.length) return added;
+    lines = next;
+  }
+}
+
+/** Whether every event that could be seen before can still be seen: as itself, or its own put-back row. */
+function losesNothing(before: EventLine[], after: EventLine[]): boolean {
+  const key = (l: EventLine) =>
+    l.event ? `${moment(l.event)}|${l.event.prompt ?? ''}` : l.raw.toString('latin1');
+  const seen = new Map<string, number>();
+  for (const line of after) seen.set(key(line), (seen.get(key(line)) ?? 0) + 1);
+  return before.every((line) => {
+    const left = seen.get(key(line)) ?? 0;
+    seen.set(key(line), left - 1);
+    return left > 0;
+  });
 }
 
 interface IndexRow {
@@ -359,6 +396,8 @@ const emptyReport = () => ({
   shortCandidates: { imported: 0, recordedLive: 0 },
   touched: 0,
   skippedActive: 0,
+  /** Sessions not written because an event would have dropped out of the joined view. */
+  refused: 0,
   prompts: { before: 0, after: 0 },
   toolCalls: { before: 0, after: 0 },
   added: { events: 0, lostIdReused: 0, newId: 0, indexRows: 0, newFiles: 0 },
@@ -459,15 +498,14 @@ export async function repair({ dataDir, projectsDir, write }: Options): Promise<
     }
 
     const raw = eventsFromRaw(id, entries);
-    const added = missingEvents(view, raw.events, summariesOf(entries));
+    const archivedSet = new Set(archived);
+    const sessionsOnly = new Set(archive ? view.filter((l) => !archivedSet.has(l)) : []);
+    const added = toPutBack(view, sessionsOnly, raw.events, summariesOf(entries));
     const reused = reuseLostIds(added, lost);
     for (const event of added) {
       event.repaired = now.toISOString();
       if (![...reused].some((r) => r.id === event.id)) event.id = `${NEW_ID}${randomUUID()}`;
     }
-    report.lost.cameBack += reused.size;
-    for (const row of lost) if (!reused.has(row)) bump(report.lost.cannot, row.event);
-
     const lines = added.map(asLine);
     const toArchive = archive !== null || sessions === null;
     const target = toArchive ? archivePath : sessionsPath;
@@ -476,6 +514,17 @@ export async function repair({ dataDir, projectsDir, write }: Options): Promise<
     const after = toArchive
       ? mergeLines(parseLines(data), current)
       : mergeLines(archived, parseLines(data));
+    if (!losesNothing(view, after)) {
+      report.refused++;
+      unchanged();
+      const refused = 'in a session that was refused';
+      if (lost.length > 0) {
+        report.lost.cannot[refused] = (report.lost.cannot[refused] ?? 0) + lost.length;
+      }
+      continue;
+    }
+    report.lost.cameBack += reused.size;
+    for (const row of lost) if (!reused.has(row)) bump(report.lost.cannot, row.event);
     report.prompts.after += count(after, 'user_prompt');
     report.toolCalls.after += count(after, 'tool_use');
 

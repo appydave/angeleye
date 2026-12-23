@@ -112,13 +112,16 @@ export function mergeLines(archived: EventLine[], live: EventLine[]): EventLine[
   if (archived.length === 0) return live;
 
   const byId = new Map(archived.map((line) => [identity(line), line]));
+  // Rows the repair put back are kept apart: a copy pairs with one only at its exact time.
   const byKind = new Map<string, EventLine[]>();
+  const repaired = new Map<string, EventLine[]>();
   for (const line of [...archived].sort((a, b) => a.at - b.at)) {
     if (!line.event || Number.isNaN(Date.parse(line.event.ts ?? ''))) continue;
+    const into = line.event.repaired ? repaired : byKind;
     const kind = kindOf(line.event);
-    const list = byKind.get(kind);
+    const list = into.get(kind);
     if (list) list.push(line);
-    else byKind.set(kind, [line]);
+    else into.set(kind, [line]);
   }
 
   // Rows already there under their own id are spoken for, before any copy looks for a partner.
@@ -128,15 +131,27 @@ export function mergeLines(archived: EventLine[], live: EventLine[]): EventLine[
     if (own) taken.add(own);
   }
 
+  // First against the rows that were there all along, so that putting rows back can never change
+  // which of those a copy stands for.
+  const copies = new Set<EventLine>();
+  for (const line of live) {
+    if (line.event?.source !== 'transcript' || byId.has(identity(line))) continue;
+    const match = findMatch(line.event, byKind.get(kindOf(line.event)) ?? [], taken);
+    if (match) {
+      taken.add(match);
+      copies.add(line);
+    }
+  }
+
   const have = new Set(byId.keys());
   const added: EventLine[] = [];
   for (const line of live) {
     const id = identity(line);
-    if (have.has(id)) continue;
+    if (have.has(id) || copies.has(line)) continue;
     if (line.event?.source === 'transcript') {
-      const match = findMatch(line.event, byKind.get(kindOf(line.event)) ?? [], taken);
-      if (match) {
-        taken.add(match);
+      const same = repaired.get(kindOf(line.event))?.find((r) => !taken.has(r) && r.at === line.at);
+      if (same) {
+        taken.add(same);
         continue;
       }
     }
