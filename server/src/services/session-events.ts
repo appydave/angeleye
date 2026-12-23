@@ -19,9 +19,9 @@ export interface EventLine {
 }
 
 /** How far the archived row's time may be from the importer's copy of it. */
-const MATCH_MS = 60_000;
+export const MATCH_MS = 60_000;
 /** The hook writes a tool row when the tool ends, so it may be much later than the copy. */
-const TOOL_LATE_MS = 600_000;
+export const TOOL_LATE_MS = 600_000;
 
 export function parseLines(data: Buffer): EventLine[] {
   const lines: EventLine[] = [];
