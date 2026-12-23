@@ -8,7 +8,7 @@ import {
   getRawTranscript,
 } from '../services/sessions.service.js';
 import { buildChain, childrenOf } from '../services/chain.service.js';
-import { markScripted } from '../services/scripted.service.js';
+import { markScripted, unmarkScripted } from '../services/scripted.service.js';
 import { readEnrichmentHistory, appendEnrichmentPass } from '../services/enrichment.service.js';
 import { readWorkspaces } from '../services/workspace.service.js';
 import { computeSessionClass, canonicalProjectFromCwd } from '../services/session-class.service.js';
@@ -586,14 +586,25 @@ router.post('/api/registry/backfill-class', async (req, res, next) => {
 // (live, or AngelEye's copy) says it was scripted. `ids` is required, so nothing
 // can mark everything by accident.
 //
-// Body: { ids: string[], dry_run?: boolean } — answers with counts only.
+// With `unmark: true` it takes the mark off instead: only imported (`source: transcript`) rows that the
+// rule says are not scripted, or with `force: true` every imported, marked row named (undo a batch).
+//
+// Body: { ids: string[], dry_run?: boolean, unmark?: boolean, force?: boolean } — counts only.
 router.post('/api/registry/backfill-scripted', async (req, res, next) => {
   try {
-    const { dry_run = false, ids } = (req.body ?? {}) as { dry_run?: boolean; ids?: unknown };
+    const {
+      dry_run = false,
+      unmark = false,
+      force = false,
+      ids,
+    } = (req.body ?? {}) as { dry_run?: boolean; unmark?: boolean; force?: boolean; ids?: unknown };
     if (!Array.isArray(ids) || !ids.every((id) => typeof id === 'string')) {
       return apiFailure(res, 'ids array required', 400);
     }
-    const counts = await markScripted(ids, dry_run);
+    if (force && !unmark) return apiFailure(res, 'force goes with unmark', 400);
+    const counts = unmark
+      ? await unmarkScripted(ids, dry_run, force === true)
+      : await markScripted(ids, dry_run);
     apiSuccess(res, { ...counts, dry_run });
   } catch (err) {
     logger.error({ err }, 'Backfill scripted failed');
