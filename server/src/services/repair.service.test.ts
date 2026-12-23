@@ -3,6 +3,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { liveDataRefusal, repair, undo } from './repair.service.js';
+import { mergeLines, parseLines } from './session-events.js';
 
 let root: string;
 let dataDir: string;
@@ -255,6 +256,52 @@ describe('repair', () => {
     await rm(join(projectsDir, '-made-up', 's.jsonl'));
     const report = await run();
     expect(report).toMatchObject({ touched: 0, noRawFile: { withLostEvents: 1, inRegistry: 1 } });
+  });
+});
+
+describe('a session with hook rows in archive/ and importer copies in sessions/', () => {
+  const copy = (id: string, second: number) => ({
+    id,
+    session_id: 's',
+    ts: at(second),
+    source: 'transcript',
+    event: 'tool_use',
+    tool: 'Bash',
+  });
+
+  async function setUp(raw: object[], copies: object[]) {
+    await writeFile(path('archive'), jsonl([stored('p1', 0, { prompt: 'first question' })]));
+    await writeFile(path('sessions'), jsonl(copies));
+    await utimes(path('sessions'), new Date(0), new Date(0));
+    await writeFile(
+      join(projectsDir, '-made-up', 's.jsonl'),
+      jsonl([said('u1', 0, 'first question'), ...raw])
+    );
+    // The index remembers the call at 10, which is what makes this session one to repair
+    await writeFile(indexPath(), indexRow(11, 'tool_use', 'Bash', 'lost-call'));
+  }
+
+  const view = async () =>
+    mergeLines(
+      parseLines(Buffer.from(await read(path('archive')))),
+      parseLines(Buffer.from(await read(path('sessions'))))
+    ).flatMap((l) => l.event ?? []);
+  const callTimes = async () =>
+    (await view()).filter((e) => e.event === 'tool_use').map((e) => e.ts);
+
+  it('does not hide a copy behind a put-back neighbour, and a second run adds nothing', async () => {
+    await setUp([called('call-y', 10), called('call-x', 40)], [copy('x', 40)]);
+    await run();
+    expect(await callTimes()).toEqual([at(10), at(40)]);
+    expect((await run()).added.events).toBe(0);
+  });
+
+  it('keeps both of two calls made at one moment, where only one has a copy', async () => {
+    await setUp([called('call-a', 10), called('call-b', 10)], [copy('a', 10)]);
+    const report = await run();
+    expect(report.refused).toBe(0);
+    expect(await callTimes()).toEqual([at(10), at(10)]);
+    expect((await run()).added.events).toBe(0);
   });
 });
 
