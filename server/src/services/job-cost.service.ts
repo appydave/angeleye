@@ -3,7 +3,8 @@ import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { getDataDir, _sessionsDir } from './registry.service.js';
+import { getDataDir, _archiveDir, _sessionsDir } from './registry.service.js';
+import { loadSession } from './session-events.js';
 import { logger } from '../config/logger.js';
 
 // Ported from ~/dev/appyrigs/tools/spend-telemetry/spend.py PRICES (2026-12-12); keep in sync
@@ -32,7 +33,7 @@ const FAMILY_NEWEST: Record<string, string> = {
 export const USD_TO_AUD = 1.533;
 
 /** Bump to invalidate cached daily files when the calculation changes. */
-const CACHE_VERSION = 1;
+const CACHE_VERSION = 2;
 
 export function normaliseModel(model: string | undefined): string {
   return (model ?? '').replace(/-\d{8}$/, '');
@@ -164,24 +165,6 @@ async function scanTranscript(
     // unreadable transcript: treat as no calls
   }
   return { calls, firstTs };
-}
-
-async function readEvents(file: string): Promise<Record<string, unknown>[]> {
-  const out: Record<string, unknown>[] = [];
-  try {
-    const text = await readFile(file, 'utf8');
-    for (const line of text.split('\n')) {
-      if (!line) continue;
-      try {
-        out.push(JSON.parse(line));
-      } catch {
-        /* skip */
-      }
-    }
-  } catch {
-    /* skip */
-  }
-  return out;
 }
 
 async function listJsonl(dir: string): Promise<string[]> {
@@ -318,27 +301,45 @@ function cachePath(date: string): string {
   return join(getDataDir(), 'jobs', `jobs-${date}.json`);
 }
 
-export async function computeJobs(date: string, sessionFilter?: string): Promise<Job[]> {
-  const dir = _sessionsDir();
-  const dayStart = Date.parse(`${date}T00:00:00.000Z`);
-  let files: string[];
-  try {
-    files = (await readdir(dir)).filter((f) => f.startsWith('session-') && f.endsWith('.jsonl'));
-  } catch {
-    return [];
-  }
-  const jobs: Job[] = [];
-  for (const f of files) {
-    const sessionId = f.slice('session-'.length, -'.jsonl'.length);
-    if (sessionFilter && sessionId !== sessionFilter) continue;
-    const full = join(dir, f);
-    try {
-      // A session file last written before the day began cannot hold a prompt on that day.
-      if ((await stat(full)).mtimeMs < dayStart) continue;
-    } catch {
-      continue;
+/**
+ * Sessions with an event file, in sessions/ or archive/, written since `since`: a file last written
+ * before the day began cannot hold a prompt on that day. Lists and stats only, reads nothing.
+ */
+async function sessionsWrittenSince(since: number, only?: string): Promise<string[]> {
+  const files = new Map<string, string[]>();
+  // sessions/ first: a session archived between the two listings is then in at least one
+  for (const dir of [_sessionsDir(), _archiveDir()]) {
+    for (const file of await readdir(dir).catch((): string[] => [])) {
+      const id = /^session-(.+)\.jsonl$/.exec(file)?.[1];
+      if (!id || (only && id !== only)) continue;
+      const paths = files.get(id);
+      if (paths) paths.push(join(dir, file));
+      else files.set(id, [join(dir, file)]);
     }
-    const events = await readEvents(full);
+  }
+  const written: string[] = [];
+  for (const [id, paths] of files) {
+    for (const path of paths) {
+      // A file that has just gone was moved by archiving: let the reader find it
+      const mtime = await stat(path).then(
+        (s) => s.mtimeMs,
+        () => Infinity
+      );
+      if (mtime < since) continue;
+      written.push(id);
+      break;
+    }
+  }
+  return written;
+}
+
+export async function computeJobs(date: string, sessionFilter?: string): Promise<Job[]> {
+  const dayStart = Date.parse(`${date}T00:00:00.000Z`);
+  const jobs: Job[] = [];
+  for (const sessionId of await sessionsWrittenSince(dayStart, sessionFilter)) {
+    const session = await loadSession(sessionId);
+    if (!session) continue;
+    const events = session.events as unknown as Record<string, unknown>[];
     jobs.push(...(await jobsForSession(sessionId, events, date)));
   }
   return jobs;
@@ -351,16 +352,23 @@ export async function getJobs(
   const today = new Date().toISOString().slice(0, 10);
   const cacheable = date < today;
   let jobs: Job[] | null = null;
+  let outdated: Job[] = [];
   if (cacheable) {
     try {
       const cached = JSON.parse(await readFile(cachePath(date), 'utf8'));
-      if (cached.version === CACHE_VERSION && Array.isArray(cached.jobs)) jobs = cached.jobs;
+      if (Array.isArray(cached.jobs)) {
+        if (cached.version === CACHE_VERSION) jobs = cached.jobs;
+        else outdated = cached.jobs;
+      }
     } catch {
       /* no cache */
     }
   }
   if (!jobs) {
     jobs = await computeJobs(date);
+    // Claude Code purges old transcripts, so an older cache may be all that is left of a session
+    const found = new Set(jobs.map((j) => j.session));
+    jobs.push(...outdated.filter((j) => !found.has(j.session)));
     if (cacheable) {
       try {
         await mkdir(dirname(cachePath(date)), { recursive: true });
