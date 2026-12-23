@@ -89,6 +89,7 @@ const imported = tally();
 const live = tally();
 let files = 0;
 let unreadable = 0;
+let tooBig = 0;
 let oldSessions = 0;
 let newSessions = 0;
 let oldMessages = 0;
@@ -109,7 +110,16 @@ for (const project of readdirSync(projectsDir)) {
     if (!file.endsWith('.jsonl') || seen.has(id)) continue;
     seen.add(id);
 
-    const { rows, bad } = readJsonl(join(projectPath, file));
+    let session: ReturnType<typeof readJsonl>;
+    try {
+      session = readJsonl(join(projectPath, file));
+    } catch (err) {
+      // Over Node's longest string (about 512 MB). Anything else still stops the count.
+      if ((err as NodeJS.ErrnoException).code !== 'ERR_STRING_TOO_LONG') throw err;
+      tooBig++;
+      continue;
+    }
+    const { rows, bad } = session;
     files++;
     if (bad) unreadable++;
 
@@ -161,6 +171,7 @@ const line = (t: ReturnType<typeof tally>) =>
 console.log(
   [
     `session files read: ${files}`,
+    `too big to read whole, the importer can't import these: ${tooBig}`,
     `files with an unreadable line (the importer rejects these whole): ${unreadable}`,
     `sessions the importer would import, old rule: ${oldSessions}`,
     `sessions the importer would import, new rule: ${newSessions}`,
