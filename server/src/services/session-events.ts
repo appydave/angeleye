@@ -1,0 +1,145 @@
+import { readFile } from 'node:fs/promises';
+import type { AngelEyeEvent } from '@appystack/shared';
+
+/**
+ * A session can have two event files: the archive, and one in sessions/ (written after a resume, or by
+ * the importer). This is the one place that reads them and decides how they join.
+ */
+
+export interface EventLine {
+  /** The line's own bytes, so that rewriting a file never changes or loses one. */
+  raw: Buffer;
+  /** Missing when the line is torn or unreadable. */
+  event?: AngelEyeEvent;
+  /** For sorting: the event's time, or that of the line before it in the same file. */
+  at: number;
+}
+
+/** How far the archived row's time may be from the importer's copy of it. */
+const MATCH_MS = 60_000;
+/** The hook writes a tool row when the tool ends, so it may be much later than the copy. */
+const TOOL_LATE_MS = 600_000;
+
+export function parseLines(data: Buffer): EventLine[] {
+  const lines: EventLine[] = [];
+  let at = 0;
+  for (let start = 0; start < data.length; ) {
+    let end = data.indexOf(10, start);
+    if (end < 0) end = data.length;
+    const raw = data.subarray(start, end);
+    start = end + 1;
+    const text = raw.toString('utf-8');
+    if (text.trim() === '') continue;
+    let event: AngelEyeEvent | undefined;
+    try {
+      const parsed: unknown = JSON.parse(text);
+      if (parsed !== null && typeof parsed === 'object') event = parsed as AngelEyeEvent;
+    } catch {
+      // kept as a raw line
+    }
+    const time = Date.parse(event?.ts ?? '');
+    if (!Number.isNaN(time)) at = time;
+    lines.push({ raw, event, at });
+  }
+  return lines;
+}
+
+/** The file's lines, or null when there is no file. Any other failure is thrown. */
+export async function readLines(path: string): Promise<EventLine[] | null> {
+  try {
+    return parseLines(await readFile(path));
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw err;
+  }
+}
+
+const identity = (line: EventLine): string => line.event?.id ?? line.raw.toString('latin1');
+
+const toolOf = (event: AngelEyeEvent): string =>
+  String(event.tool ?? (event.payload as Record<string, unknown> | undefined)?.tool_name ?? '');
+
+const kindOf = (event: AngelEyeEvent): string => `${event.event}|${toolOf(event)}`;
+
+/** Index of the first line at or after `time`, in a list sorted by time. */
+function firstFrom(lines: EventLine[], time: number): number {
+  let low = 0;
+  let high = lines.length;
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if (lines[mid]!.at < time) low = mid + 1;
+    else high = mid;
+  }
+  return low;
+}
+
+/** The archived row this importer's copy stands for, if any. */
+function findMatch(
+  copy: AngelEyeEvent,
+  candidates: EventLine[],
+  taken: Set<EventLine>
+): EventLine | undefined {
+  const time = Date.parse(copy.ts ?? '');
+  if (Number.isNaN(time)) return undefined;
+  const late = toolOf(copy) ? TOOL_LATE_MS : MATCH_MS;
+
+  let best: EventLine | undefined;
+  let bestSamePrompt = false;
+  for (let i = firstFrom(candidates, time - MATCH_MS); i < candidates.length; i++) {
+    const line = candidates[i]!;
+    if (line.at > time + late) break;
+    if (taken.has(line)) continue;
+    const samePrompt = copy.prompt !== undefined && line.event!.prompt === copy.prompt;
+    const nearer = !best || Math.abs(line.at - time) < Math.abs(best.at - time);
+    if (samePrompt !== bestSamePrompt ? samePrompt : nearer) {
+      best = line;
+      bestSamePrompt = samePrompt;
+    }
+  }
+  return best;
+}
+
+/**
+ * The archived lines, plus every sessions/ line whose id isn't there yet, except an importer's copy
+ * (`source: 'transcript'`, ids of its own) of an archived row. Sorted by time. With one file only,
+ * that file exactly as it is.
+ */
+export function mergeLines(archived: EventLine[], live: EventLine[]): EventLine[] {
+  if (live.length === 0) return archived;
+  if (archived.length === 0) return live;
+
+  const byId = new Map(archived.map((line) => [identity(line), line]));
+  const byKind = new Map<string, EventLine[]>();
+  for (const line of [...archived].sort((a, b) => a.at - b.at)) {
+    if (!line.event || Number.isNaN(Date.parse(line.event.ts ?? ''))) continue;
+    const kind = kindOf(line.event);
+    const list = byKind.get(kind);
+    if (list) list.push(line);
+    else byKind.set(kind, [line]);
+  }
+
+  // Rows already there under their own id are spoken for, before any copy looks for a partner.
+  const taken = new Set<EventLine>();
+  for (const line of live) {
+    const own = byId.get(identity(line));
+    if (own) taken.add(own);
+  }
+
+  const have = new Set(byId.keys());
+  const added: EventLine[] = [];
+  for (const line of live) {
+    const id = identity(line);
+    if (have.has(id)) continue;
+    if (line.event?.source === 'transcript') {
+      const match = findMatch(line.event, byKind.get(kindOf(line.event)) ?? [], taken);
+      if (match) {
+        taken.add(match);
+        continue;
+      }
+    }
+    have.add(id);
+    added.push(line);
+  }
+
+  return [...archived, ...added].sort((a, b) => a.at - b.at);
+}
