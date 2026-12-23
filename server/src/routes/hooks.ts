@@ -22,7 +22,10 @@ import { loadSession } from '../services/session-events.js';
 import { classifySession, findFirstRealPrompt } from '../services/classifier.service.js';
 import { auditPayload } from '../services/schema-auditor.service.js';
 import { readParentsForSession, hasSameParents } from '../services/chain.service.js';
-import { detectTeammate } from '../services/teammate-detection.service.js';
+import {
+  detectTeammate,
+  type TeammateDetectionResult,
+} from '../services/teammate-detection.service.js';
 import { detectSubprocess } from '../services/subprocess-detection.service.js';
 import {
   computeSessionClass,
@@ -61,6 +64,48 @@ function keepOtherJunk(
   delete kept.is_junk;
   delete kept.session_subtype;
   return kept;
+}
+
+/** What a SessionStart changes, given the row already there, if any. */
+function sessionStartUpdates(
+  row: RegistryEntry | undefined,
+  cwd: string | undefined,
+  teammate: TeammateDetectionResult,
+  ts: string
+): Partial<RegistryEntry> {
+  // A subagent or subprocess never goes back to main.
+  const kind = teammate.is_subagent ? 'subagent' : (row?.session_kind ?? 'main');
+  // Initial session_class — 'dialog' so stale-active sessions (where session_end never fires)
+  // still have a usable class. session_end upgrades it with full event context. The certain
+  // cases (subagent leg, harness cwd) are set here so they're right without a session_end.
+  const initialClass =
+    kind === 'subagent'
+      ? 'subagent_leg'
+      : detectMachineSignalFromCwd(cwd)
+        ? 'machine_signal'
+        : 'dialog';
+  // An earlier class stands, except that a hidden row that is started again shows while it runs
+  // (an imported scripted run resumed by hand); session_end judges it again.
+  const keptClass = row?.session_class === 'machine_signal' ? undefined : row?.session_class;
+  // Harness-hosted sessions (Paperclip, ALS delamain) get a canonical name, so they don't pile up
+  // as UUID/hex projects. Otherwise the first name stands: after a compaction the cwd may be a
+  // folder inside the project.
+  const project =
+    canonicalProjectFromCwd(cwd) ||
+    row?.project ||
+    (cwd?.split('/').filter(Boolean).pop() ?? cwd ?? '');
+  return {
+    project,
+    // Where the session is now, as every later hook records it.
+    project_dir: cwd || row?.project_dir || '',
+    last_active: ts,
+    status: 'active',
+    // How the row was made. An imported row stays 'transcript'.
+    source: row?.source ?? 'hook',
+    session_kind: kind,
+    ...(teammate.teammate_id !== undefined && { teammate_id: teammate.teammate_id }),
+    session_class: kind === 'subagent' ? initialClass : (keptClass ?? initialClass),
+  };
 }
 
 const EVENT_MAP: Record<string, AngelEyeEventType> = {
@@ -477,43 +522,14 @@ export function createHooksRouter(io: Server): Router {
         // Watchers run on their own queue, only once the event is stored. Not awaited.
         observe(event);
         if (eventType === 'session_start') {
-          // Project name: canonicalise harness-hosted sessions (Paperclip, ALS
-          // delamain) so they don't accumulate as UUID/hex pseudo-projects.
-          // Fall through to the default last-path-segment derivation otherwise.
-          const defaultProject =
-            cwd !== undefined && cwd.length > 0
-              ? (cwd.split('/').filter(Boolean).pop() ?? cwd)
-              : '';
-          const project = canonicalProjectFromCwd(cwd) ?? defaultProject;
+          // Claude Code starts a session again, with the same id, on a resume and after a
+          // compaction. Name, tags, workspace and start time are never sent here: a new row gets
+          // them from updateRegistry, and an old row keeps its own.
           // Detect Mechanism B subagents (Agent Teams). Best-effort at SessionStart —
           // the JSONL may not yet contain the teammate-message line. Backfill script
           // catches misses. See known-issues.md#subagent-detection.
           const teammate = detectTeammate(sessionId, cwd);
-          // Initial session_class — default to 'dialog' so stale-active sessions
-          // (where session_end never fires) still have a usable class. session_end
-          // refinement upgrades to 'agent_run' or 'machine_signal' with full event
-          // context. Deterministic cases (subagent leg, Paperclip cwd) are set
-          // here at session_start so they're never wrong even if session_end runs.
-          const initial_class = teammate.is_subagent
-            ? ('subagent_leg' as const)
-            : detectMachineSignalFromCwd(cwd)
-              ? ('machine_signal' as const)
-              : ('dialog' as const);
-          await updateRegistry(sessionId, {
-            session_id: sessionId,
-            project,
-            project_dir: cwd ?? '',
-            started_at: ts,
-            last_active: ts,
-            name: null,
-            tags: [],
-            workspace_id: null,
-            status: 'active',
-            source: 'hook',
-            session_kind: teammate.is_subagent ? 'subagent' : 'main',
-            ...(teammate.teammate_id !== undefined && { teammate_id: teammate.teammate_id }),
-            session_class: initial_class,
-          });
+          await updateRegistry(sessionId, (row) => sessionStartUpdates(row, cwd, teammate, ts));
           await linkParents(sessionId, cwd);
         } else if (eventType === 'stop') {
           const allEvents = await getSessionEvents(sessionId);
