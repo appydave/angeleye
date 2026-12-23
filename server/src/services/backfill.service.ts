@@ -2,7 +2,7 @@ import { readFile, readdir, access } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { AngelEyeEvent, RegistryEntry } from '@appystack/shared';
-import { readRegistry, updateRegistry, _sessionsDir } from './registry.service.js';
+import { readRegistry, updateRegistry, _sessionsDir, _archiveDir } from './registry.service.js';
 import { writeEvent } from './sessions.service.js';
 import { parseDerivedFrom, hasSameParents } from './chain.service.js';
 
@@ -242,6 +242,22 @@ function transcriptToEvents(sessionId: string, entries: unknown[]): AngelEyeEven
   return events;
 }
 
+/**
+ * Has someone else got this session since the import started? The live hooks write a session's event
+ * before its row, so either one is enough. Asked right before the first write; the row is read last.
+ */
+async function alreadyRecorded(sessionId: string): Promise<boolean> {
+  for (const dir of [_sessionsDir(), _archiveDir()]) {
+    try {
+      await access(join(dir, `session-${sessionId}.jsonl`));
+      return true;
+    } catch {
+      // not there
+    }
+  }
+  return sessionId in (await readRegistry());
+}
+
 export async function backfillTranscripts(
   claudeProjectsDir = join(homedir(), '.claude', 'projects')
 ): Promise<BackfillResult> {
@@ -368,6 +384,12 @@ export async function backfillTranscripts(
 
         // Session name: user-chosen /rename title, else the model-generated ai-title
         const sessionName = extractSessionTitle(lines)?.title ?? null;
+
+        // The registry read at the start is stale by now: a long import takes minutes
+        if (await alreadyRecorded(sessionId)) {
+          result.skipped++;
+          continue;
+        }
 
         // Write to registry
         await updateRegistry(sessionId, {
