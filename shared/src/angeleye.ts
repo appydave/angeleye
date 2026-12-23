@@ -51,6 +51,10 @@ export interface AngelEyeEvent {
   prompt?: string;
   tool?: string;
   tool_use_id?: string;
+  /** The uuid of the raw transcript entry a put-back prompt came from. */
+  raw_uuid?: string;
+  /** Set on an event the repair script put back: when it did. */
+  repaired?: string;
   tool_summary?: Record<string, unknown>;
   /**
    * @deprecated Never populated. Claude Code sends `tool_response`, not `tool_result` — this read

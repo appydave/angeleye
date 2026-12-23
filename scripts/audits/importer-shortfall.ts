@@ -14,6 +14,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { readPrompt, skippedProjects } from '../../server/src/services/backfill.service.js';
+import { missingPrompts } from '../../server/src/services/repair.service.js';
 
 type Entry = Record<string, unknown>;
 
@@ -127,11 +128,10 @@ for (const project of readdirSync(projectsDir)) {
     const prompts = rows.map(readPrompt).filter((p) => p !== null);
     const oldImports = rows.some(oldCounts);
     const newImports = prompts.some((p) => p.counts);
-    const compacted = rows.filter((e) => e.isCompactSummary).map(oldPrompt);
 
     oldMessages += before;
     newMessages += prompts.length;
-    summaries += compacted.filter((p) => !!p).length;
+    summaries += rows.filter((e) => e.isCompactSummary && !!oldPrompt(e)).length;
     if (oldImports) oldSessions++;
     if (newImports) newSessions++;
 
@@ -144,19 +144,8 @@ for (const project of readdirSync(projectsDir)) {
 
     const group = row.source === 'transcript' ? imported : live;
     const stored = storedPrompts(id);
-    // Stored summaries are not messages, so they must not stand in for missing ones
-    let held = stored?.length ?? 0;
-    const left = [...(stored ?? [])];
-    for (const summary of compacted) {
-      const at = summary ? left.indexOf(summary) : -1;
-      if (at >= 0) {
-        left.splice(at, 1);
-        held--;
-      }
-    }
-
     group.sessions++;
-    const missing = Math.max(0, prompts.length - held);
+    const missing = missingPrompts(rows, stored ?? []);
     if (missing > 0) {
       group.short++;
       group.missing += missing;

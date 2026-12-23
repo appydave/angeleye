@@ -200,7 +200,7 @@ export function skippedProjects(value = process.env.ANGELEYE_SKIP_PROJECTS): Set
   );
 }
 
-function transcriptToEvents(sessionId: string, entries: unknown[]): AngelEyeEvent[] {
+export function transcriptToEvents(sessionId: string, entries: unknown[]): AngelEyeEvent[] {
   const events: AngelEyeEvent[] = [];
 
   for (const e of entries as Record<string, unknown>[]) {

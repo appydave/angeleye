@@ -98,7 +98,7 @@ export function extractTool(event: Partial<AngelEyeEvent>): string {
   return fromPayload ? String(fromPayload) : '';
 }
 
-function toRow(event: Partial<AngelEyeEvent>): string | null {
+export function toRow(event: Partial<AngelEyeEvent>): string | null {
   if (!event.session_id || !event.ts || !event.event) return null;
   return (
     [
