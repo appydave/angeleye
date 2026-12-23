@@ -48,7 +48,7 @@ describe('Socket.io event handlers', () => {
         });
       });
 
-      httpServer.listen(0, () => {
+      httpServer.listen(0, '127.0.0.1', () => {
         serverPort = (httpServer.address() as AddressInfo).port;
         resolve();
       });
@@ -66,7 +66,7 @@ describe('Socket.io event handlers', () => {
 
     beforeEach(() => {
       return new Promise<void>((resolve) => {
-        clientSocket = ioc(`http://localhost:${serverPort}`, {
+        clientSocket = ioc(`http://127.0.0.1:${serverPort}`, {
           forceNew: true,
           transports: ['websocket'],
         });
@@ -131,7 +131,7 @@ describe('Socket.io event handlers', () => {
   describe('connection and disconnection', () => {
     it('can connect and disconnect cleanly', () => {
       return new Promise<void>((resolve, reject) => {
-        const socket = ioc(`http://localhost:${serverPort}`, {
+        const socket = ioc(`http://127.0.0.1:${serverPort}`, {
           forceNew: true,
           transports: ['websocket'],
         });
@@ -159,7 +159,7 @@ describe('Socket.io event handlers', () => {
 
     it('receives a socket id on connection', () => {
       return new Promise<void>((resolve, reject) => {
-        const socket = ioc(`http://localhost:${serverPort}`, {
+        const socket = ioc(`http://127.0.0.1:${serverPort}`, {
           forceNew: true,
           transports: ['websocket'],
         });

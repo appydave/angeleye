@@ -6,6 +6,7 @@ export default defineConfig({
     environment: 'node',
     testTimeout: 10000,
     include: ['src/**/*.test.ts'],
+    setupFiles: ['src/test/loopback.setup.ts'],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'lcov'],
