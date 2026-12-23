@@ -18,7 +18,7 @@ import {
 import { homedir, userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { AngelEyeEvent } from '@appystack/shared';
-import { readPrompt, transcriptToEvents } from './backfill.service.js';
+import { readPrompt, transcriptToEvents, withQueuedMessages } from './backfill.service.js';
 import { extractTool, toRow } from './event-index.service.js';
 import {
   MATCH_MS,
@@ -140,7 +140,12 @@ async function rawEntries(paths: string[]): Promise<Entry[] | null> {
     const data = await readOrNull(path);
     if (data && (!best || newlines(data) > newlines(best))) best = data;
   }
-  return best && parseLines(best).flatMap((l) => (l.event ? [l.event as unknown as Entry] : []));
+  return (
+    best &&
+    withQueuedMessages(
+      parseLines(best).flatMap((l) => (l.event ? [l.event as unknown as Entry] : []))
+    )
+  );
 }
 
 /** The text of the compaction summaries, which the old importer stored as if they were typed. */

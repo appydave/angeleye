@@ -190,6 +190,69 @@ export function isRealPrompt(entry: Record<string, unknown>): boolean {
   return readPrompt(entry)?.counts ?? false;
 }
 
+/** How far apart the two records of one message can be, when the file has both. */
+const SAME_MESSAGE_MS = 600_000;
+
+type Entry = Record<string, unknown>;
+
+/**
+ * A message typed while Claude was busy is recorded as a `queued_command` attachment, not a user
+ * entry. This is that record in a user entry's shape, or null when it isn't a person's message:
+ * task notifications and other agents' messages have another origin.
+ */
+function queuedAsUser(entry: Entry): Entry | null {
+  const attachment = entry.attachment as Entry | undefined;
+  if (entry.type !== 'attachment' || attachment?.type !== 'queued_command') return null;
+  const origin = attachment.origin as Entry | undefined;
+  if (attachment.commandMode !== 'prompt' || origin?.kind !== 'human' || attachment.isMeta) {
+    return null;
+  }
+  return {
+    type: 'user',
+    uuid: entry.uuid,
+    timestamp: entry.timestamp,
+    cwd: entry.cwd,
+    message: { role: 'user', content: attachment.prompt },
+  };
+}
+
+const timeOf = (entry: Entry) => Date.parse(String(entry.timestamp ?? ''));
+
+/**
+ * The transcript's entries with each typed queued message turned into a user entry, so that one
+ * reader serves the importer, the audit and the repair. A queued message that the file also holds as
+ * an ordinary entry is left as it was, and so not read twice.
+ */
+export function withQueuedMessages(entries: Entry[]): Entry[] {
+  const queued = new Map<Entry, Entry>();
+  for (const entry of entries) {
+    const user = queuedAsUser(entry);
+    if (user) queued.set(entry, user);
+  }
+  if (queued.size === 0) return entries;
+
+  // Ordinary entries by their text, each of which can stand for one queued record
+  const ordinary = new Map<string, number[]>();
+  for (const entry of entries) {
+    const text = readPrompt(entry)?.text;
+    if (!text) continue;
+    const times = ordinary.get(text);
+    if (times) times.push(timeOf(entry));
+    else ordinary.set(text, [timeOf(entry)]);
+  }
+
+  return entries.map((entry) => {
+    const user = queued.get(entry);
+    const text = user && readPrompt(user)?.text;
+    if (!user || !text) return entry;
+    const times = ordinary.get(text) ?? [];
+    const claimed = times.findIndex((t) => Math.abs(t - timeOf(entry)) <= SAME_MESSAGE_MS);
+    if (claimed < 0) return user;
+    times.splice(claimed, 1);
+    return entry;
+  });
+}
+
 /** Project folders never to import, from ANGELEYE_SKIP_PROJECTS: folder names as in ~/.claude/projects, comma-separated. */
 export function skippedProjects(value = process.env.ANGELEYE_SKIP_PROJECTS): Set<string> {
   return new Set(
@@ -337,7 +400,7 @@ export async function backfillTranscripts(
 
             // Re-extract events if event file is missing
             if (!hasEvents) {
-              const entries = lines.map((l) => JSON.parse(l));
+              const entries = withQueuedMessages(lines.map((l) => JSON.parse(l)));
               const events = transcriptToEvents(sessionId, entries);
               for (const event of events) {
                 await writeEvent(event);
@@ -356,11 +419,11 @@ export async function backfillTranscripts(
       try {
         const raw = await readFile(join(projectPath, file), 'utf-8');
         const lines = raw.split('\n').filter((l) => l.trim());
-        const entries = lines.map((l) => JSON.parse(l));
+        const entries = withQueuedMessages(lines.map((l) => JSON.parse(l)));
 
         // Extract metadata from entries
         const cwdEntry = entries.find((e) => e.cwd);
-        const cwd: string = cwdEntry?.cwd ?? '';
+        const cwd = (cwdEntry?.cwd as string | undefined) ?? '';
         const timestamps = entries
           .filter((e) => e.timestamp)
           .map((e) => e.timestamp as string)
