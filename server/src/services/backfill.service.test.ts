@@ -1,17 +1,30 @@
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { afterEach, describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import {
   backfillTranscripts,
   extractSessionTitle,
   isRealPrompt,
   skippedProjects,
 } from './backfill.service.js';
-import { _setDataDir, getDataDir, initAngelEyeDirs, readRegistry } from './registry.service.js';
+import { writeEvent } from './sessions.service.js';
+import {
+  _setDataDir,
+  getDataDir,
+  initAngelEyeDirs,
+  readRegistry,
+  updateRegistry,
+} from './registry.service.js';
+
+// Passes through; lets one test act while an import is in the middle of writing
+vi.mock('./sessions.service.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./sessions.service.js')>();
+  return { ...actual, writeEvent: vi.fn(actual.writeEvent) };
+});
 
 // Fixtures are real lines copied out of ~/.claude/projects JSONLs (2026-08-21
 // census, Claude Code 2.1.235–2.1.238), not shapes invented to match the code.
@@ -272,6 +285,71 @@ describe('what counts as typed', () => {
   });
 });
 
+// ── Sessions the live hooks got to first ─────────────────────────────────────
+
+describe('a session the hooks got to first', () => {
+  const original = getDataDir();
+  afterEach(() => _setDataDir(original));
+
+  async function setUp(ids: string[]) {
+    const dir = await mkdtemp(join(tmpdir(), 'ae-race-'));
+    const data = join(dir, 'data');
+    _setDataDir(data);
+    await initAngelEyeDirs();
+    await mkdir(join(dir, 'projects', 'proj'), { recursive: true });
+    for (const id of ids) {
+      await writeFile(join(dir, 'projects', 'proj', `${id}.jsonl`), JSON.stringify(user(id)));
+    }
+    const events = async (folder: string, id: string) =>
+      (await readFile(join(data, folder, `session-${id}.jsonl`), 'utf-8').catch(() => ''))
+        .split('\n')
+        .filter(Boolean).length;
+    return { data, events, run: () => backfillTranscripts(join(dir, 'projects')) };
+  }
+
+  const hookEvent = JSON.stringify({ event: 'user_prompt', source: 'hook', prompt: 'live' });
+
+  it.each([
+    ['with its first event', true],
+    ['with no event yet', false],
+  ])('keeps a row registered in the middle of an import, %s', async (_name, withEvent) => {
+    const { data, events, run } = await setUp(['a-first', 'b-live']);
+    const { writeEvent: real } =
+      await vi.importActual<typeof import('./sessions.service.js')>('./sessions.service.js');
+    // While the first session is being written, the hooks register the second
+    vi.mocked(writeEvent).mockImplementationOnce(async (event) => {
+      if (withEvent) await writeFile(join(data, 'sessions', 'session-b-live.jsonl'), hookEvent);
+      await updateRegistry('b-live', { status: 'active', source: 'hook', tags: ['mine'] });
+      await real(event);
+    });
+
+    const result = await run();
+
+    expect((await readRegistry())['b-live']).toMatchObject({
+      status: 'active',
+      source: 'hook',
+      tags: ['mine'],
+    });
+    expect(await events('sessions', 'b-live')).toBe(withEvent ? 1 : 0);
+    expect(result).toMatchObject({ imported: 1, skipped: 1, errors: 0 });
+  });
+
+  it.each(['sessions', 'archive'])(
+    'leaves alone a session with an event file in %s and no row',
+    async (folder) => {
+      const { data, events, run } = await setUp(['orphan']);
+      await writeFile(join(data, folder, 'session-orphan.jsonl'), hookEvent);
+
+      const result = await run();
+
+      expect(await readRegistry()).toEqual({});
+      expect(await events(folder, 'orphan')).toBe(1);
+      expect(await events(folder === 'sessions' ? 'archive' : 'sessions', 'orphan')).toBe(0);
+      expect(result).toMatchObject({ imported: 0, skipped: 1, errors: 0 });
+    }
+  );
+});
+
 // ── scripts/audits/importer-shortfall.ts ─────────────────────────────────────
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
@@ -325,6 +403,7 @@ describe('importer-shortfall', () => {
 
     expect(stdout.trim().split('\n')).toEqual([
       'session files read: 4',
+      "too big to read whole, the importer can't import these: 0",
       'files with an unreadable line (the importer rejects these whole): 0',
       'sessions the importer would import, old rule: 2',
       'sessions the importer would import, new rule: 3',
@@ -336,6 +415,24 @@ describe('importer-shortfall', () => {
       'recorded live by hooks (not the importer): 1 sessions, 1 short, 1 messages missing (0 with no event file)',
     ]);
     expect(await fileStamps(data)).toEqual(before);
+  }, 60_000);
+
+  it('counts a file too big to read whole, and goes on', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'ae-shortfall-'));
+    await mkdir(join(dir, 'projects', 'proj'), { recursive: true });
+    const huge = join(dir, 'projects', 'proj', 'a-huge.jsonl');
+    // Sparse: just over the longest string Node can hold, without using the disk
+    await writeFile(huge, '');
+    await truncate(huge, 537_000_000);
+    await writeFile(join(dir, 'projects', 'proj', 'b-small.jsonl'), JSON.stringify(user('hi')));
+    await writeFile(join(dir, 'registry.json'), '{}');
+
+    const { stdout } = await shortfall(join(dir, 'projects'), dir);
+    await rm(dir, { recursive: true });
+
+    expect(stdout).toContain('session files read: 1\n');
+    expect(stdout).toContain("too big to read whole, the importer can't import these: 1\n");
+    expect(stdout).toContain('messages, new rule: 1\n');
   }, 60_000);
 
   it('fails, and creates nothing, when the data folder is not there', async () => {
