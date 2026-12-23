@@ -18,6 +18,7 @@ import {
   backupUpstreamJSONL,
 } from '../services/sessions.service.js';
 import { readRegistry, updateRegistry, _unknownHooksPath } from '../services/registry.service.js';
+import { loadSession } from '../services/session-events.js';
 import { classifySession, findFirstRealPrompt } from '../services/classifier.service.js';
 import { auditPayload } from '../services/schema-auditor.service.js';
 import { readParentsForSession, hasSameParents } from '../services/chain.service.js';
@@ -222,6 +223,16 @@ export async function drainHookQueue(): Promise<void> {
   }
 }
 
+const DAY_MS = 86_400_000;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** When a held post first arrived (scripts/hold-hooks.ts), or null: absent, not a time, or out of range. */
+function receivedAt(header: string | undefined): string | null {
+  const at = header ? Date.parse(header) : NaN;
+  const age = Date.now() - at;
+  return age >= 0 && age <= DAY_MS ? new Date(at).toISOString() : null;
+}
+
 export function createHooksRouter(io: Server): Router {
   const router = Router();
 
@@ -241,6 +252,12 @@ export function createHooksRouter(io: Server): Router {
       excluded: HOOK_REGISTRATION_EXCLUSIONS, // event -> { reason, optional }
       transport_url_template: `http://localhost:${env.PORT}/hooks/{event}`,
     });
+  });
+
+  // Answers once every event accepted so far is stored. The holder asks before a restart or a repair.
+  router.get('/hooks/drain', async (_req, res) => {
+    await drainHookQueue();
+    res.json({ drained: true });
   });
 
   router.post('/hooks/:event', async (req, res) => {
@@ -271,7 +288,10 @@ export function createHooksRouter(io: Server): Router {
       }
 
       const sessionId = typeof body.session_id === 'string' ? body.session_id : 'unknown';
-      const ts = new Date().toISOString();
+      const ts = receivedAt(req.get('x-angeleye-received-at')) ?? new Date().toISOString();
+      const heldId = req.get('x-angeleye-event-id');
+      const eventId = heldId && UUID_RE.test(heldId) ? heldId : undefined;
+      const resend = eventId !== undefined && req.get('x-angeleye-resend') === '1';
       const cwd = typeof body.cwd === 'string' ? body.cwd : undefined;
       const agentId = typeof body.agent_id === 'string' ? body.agent_id : undefined;
       // Turn-correlation key — Claude Code stamps this on 14 events since 2026-07-24.
@@ -289,7 +309,7 @@ export function createHooksRouter(io: Server): Router {
         typeof body.permission_mode === 'string' ? body.permission_mode : undefined;
 
       const event: AngelEyeEvent = {
-        id: crypto.randomUUID(),
+        id: eventId ?? crypto.randomUUID(),
         session_id: sessionId,
         ts,
         source: 'hook',
@@ -447,6 +467,9 @@ export function createHooksRouter(io: Server): Router {
       res.status(202).json({ continue: true });
 
       enqueue(sessionId, async () => {
+        // A holder sending again after it was stopped: the event may be stored already
+        if (resend && (await loadSession(sessionId))?.all.some((e) => e.id === eventId)) return;
+
         // Non-blocking schema audit (runs for all 31 events)
         auditPayload(hookEventName, eventType, body).catch(() => {});
 

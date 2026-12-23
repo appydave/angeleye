@@ -8,8 +8,12 @@ ENV_FILE=".env"
 
 env_val()        { grep "^$1=" "$ENV_FILE" 2>/dev/null | cut -d= -f2- | tr -d '"'; }
 port_of_url()    { echo "$1" | grep -oE '[0-9]+$'; }
+# Listeners only. A listener on [::1] alone is the hook holder (scripts/hold-hooks.ts): the server binds
+# 127.0.0.1, so it is not in the way and must survive a restart.
+listeners()      { lsof -nP -iTCP:"$1" -sTCP:LISTEN 2>/dev/null | awk 'NR>1'; }
+server_listeners() { listeners "$1" | grep -vF "[::1]:$1"; }
 pid_on_port()    { lsof -ti ":$1" 2>/dev/null || true; }
-proc_on_port()   { lsof -i ":$1" 2>/dev/null | grep LISTEN | awk '{print $1" (pid "$2")"}' | head -1; }
+proc_on_port()   { listeners "$1" | awk '{print $1" (pid "$2")"}' | head -1; }
 
 # ── Validate .env ────────────────────────────────────────────────────────────
 
@@ -47,9 +51,9 @@ fi
 
 # ── Port conflict check: server ──────────────────────────────────────────────
 
-SERVER_PID=$(pid_on_port "$SERVER_PORT")
+SERVER_PID=$(server_listeners "$SERVER_PORT" | awk '{print $2}' | sort -u)
 if [[ -n "$SERVER_PID" ]]; then
-  PROC=$(proc_on_port "$SERVER_PORT")
+  PROC=$(server_listeners "$SERVER_PORT" | awk '{print $1" (pid "$2")"}' | head -1)
   echo "Port $SERVER_PORT is in use by: ${PROC:-pid $SERVER_PID}"
   echo ""
   echo "  [1] Kill it and start fresh"
