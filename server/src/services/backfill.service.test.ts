@@ -1,6 +1,9 @@
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { mkdir, mkdtemp, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { afterEach, describe, it, expect } from 'vitest';
 import {
   backfillTranscripts,
@@ -267,4 +270,77 @@ describe('what counts as typed', () => {
     expect(() => isRealPrompt(user(text))).not.toThrow();
     expect(performance.now() - began).toBeLessThan(1000);
   });
+});
+
+// ── scripts/audits/importer-shortfall.ts ─────────────────────────────────────
+
+const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
+
+function shortfall(projects: string, data: string) {
+  return promisify(execFile)(
+    join(ROOT, 'node_modules/.bin/tsx'),
+    ['scripts/audits/importer-shortfall.ts', '--projects', projects, '--data', data],
+    { cwd: ROOT }
+  );
+}
+
+async function fileStamps(dir: string): Promise<string[]> {
+  const names = await readdir(dir, { recursive: true });
+  return Promise.all(names.sort().map(async (n) => `${n} ${(await stat(join(dir, n))).mtimeMs}`));
+}
+
+describe('importer-shortfall', () => {
+  it('prints what the old rule missed, and writes nothing', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'ae-shortfall-'));
+    const projects = join(dir, 'projects');
+    const data = join(dir, 'data');
+    await mkdir(join(projects, 'proj'), { recursive: true });
+    await mkdir(join(data, 'sessions'), { recursive: true });
+    const jsonl = (rows: unknown[]) => rows.map((r) => JSON.stringify(r)).join('\n');
+    const session = (id: string, rows: unknown[]) =>
+      writeFile(join(projects, 'proj', `${id}.jsonl`), jsonl(rows));
+    const stored = (id: string, prompts: string[]) =>
+      writeFile(
+        join(data, 'sessions', `session-${id}.jsonl`),
+        jsonl(prompts.map((prompt) => ({ event: 'user_prompt', prompt })))
+      );
+
+    // Stored from a transcript without its paste, and with a summary nobody typed
+    const summary = user('summary of earlier work', { isCompactSummary: true });
+    await session('imported', [user('plain'), user(PASTED), summary]);
+    await stored('imported', ['plain', 'summary of earlier work']);
+    // Left out whole by the old rule
+    await session('missed', [user([textBlock(REMINDER), textBlock('only')])]);
+    // Recorded live, one message short
+    await session('live', [user('first'), user('second')]);
+    await stored('live', ['first']);
+    await session('empty', [user('meta words', { isMeta: true })]);
+    await writeFile(
+      join(data, 'registry.json'),
+      JSON.stringify({ imported: { source: 'transcript' }, live: { source: 'hook' } })
+    );
+
+    const before = await fileStamps(data);
+    const { stdout } = await shortfall(projects, data);
+
+    expect(stdout.trim().split('\n')).toEqual([
+      'session files read: 4',
+      'files with an unreadable line (the importer rejects these whole): 0',
+      'sessions the importer would import, old rule: 2',
+      'sessions the importer would import, new rule: 3',
+      'messages, old rule: 4',
+      'messages, new rule: 5',
+      'compaction summaries the old rule counted as messages: 1',
+      'new-rule sessions not in the registry: 1 (old rule would also import: 0)',
+      'stored from a transcript: 1 sessions, 1 short, 1 messages missing (0 with no event file)',
+      'recorded live by hooks (not the importer): 1 sessions, 1 short, 1 messages missing (0 with no event file)',
+    ]);
+    expect(await fileStamps(data)).toEqual(before);
+  }, 60_000);
+
+  it('fails, and creates nothing, when the data folder is not there', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'ae-shortfall-'));
+    await expect(shortfall(dir, join(dir, 'absent'))).rejects.toThrow(/registry\.json/);
+    expect(await readdir(dir)).toEqual([]);
+  }, 60_000);
 });

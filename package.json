@@ -33,6 +33,7 @@
     "audit:registry": "tsx scripts/audits/registry-health.ts",
     "audit:backfill-session-kind": "tsx scripts/audits/backfill-session-kind.ts",
     "audit:backfill-subprocess-kind": "tsx scripts/audits/backfill-subprocess-kind.ts",
+    "audit:importer-shortfall": "tsx scripts/audits/importer-shortfall.ts",
     "watchers:dry-run": "cd server && tsx src/cli/watchers.ts dry-run",
     "watchers:weekly": "cd server && tsx src/cli/watchers.ts weekly",
     "watchers:close-promises": "cd server && tsx src/cli/watchers.ts close-promises"
