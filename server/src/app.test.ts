@@ -32,7 +32,7 @@ describe('Socket.io via httpServer export', () => {
     // In test mode index.ts skips auto-listen to prevent EADDRINUSE across
     // parallel test files. Start the server on a random port here instead.
     if (!httpServer.listening) {
-      await new Promise<void>((resolve) => httpServer.listen(0, resolve));
+      await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', resolve));
     }
     port = (httpServer.address() as AddressInfo).port;
   });
@@ -47,7 +47,7 @@ describe('Socket.io via httpServer export', () => {
 
   it('connects and receives server:pong after client:ping', () => {
     return new Promise<void>((resolve, reject) => {
-      const url = `http://localhost:${port}`;
+      const url = `http://127.0.0.1:${port}`;
 
       const client = ioc(url, { forceNew: true, transports: ['websocket'] });
 
@@ -75,7 +75,7 @@ describe('Socket.io via httpServer export', () => {
 
   it('can connect and disconnect cleanly', () => {
     return new Promise<void>((resolve, reject) => {
-      const url = `http://localhost:${port}`;
+      const url = `http://127.0.0.1:${port}`;
 
       const client = ioc(url, { forceNew: true, transports: ['websocket'] });
 
