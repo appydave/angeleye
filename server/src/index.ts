@@ -67,6 +67,9 @@ app.use(
 );
 app.use(compression());
 app.use(cors({ origin: corsOrigin }));
+// Hook events carry whole tool results. Every other route keeps the 100 KB default;
+// the second parser leaves a body the first one has already read.
+app.use('/hooks', express.json({ limit: '20mb' }));
 app.use(express.json());
 app.use(requestLogger);
 
