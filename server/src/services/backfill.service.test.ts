@@ -350,6 +350,47 @@ describe('a session the hooks got to first', () => {
   );
 });
 
+// ── Repairing a missing event file ───────────────────────────────────────────
+
+describe('repair of a session that already has a row', () => {
+  const original = getDataDir();
+  afterEach(() => _setDataDir(original));
+
+  async function setUp() {
+    const dir = await mkdtemp(join(tmpdir(), 'ae-repair-'));
+    const data = join(dir, 'data');
+    _setDataDir(data);
+    await initAngelEyeDirs();
+    await mkdir(join(dir, 'projects', 'proj'), { recursive: true });
+    await writeFile(
+      join(dir, 'projects', 'proj', 'known.jsonl'),
+      [JSON.stringify(user('hi')), CUSTOM_TITLE].join('\n')
+    );
+    await updateRegistry('known', { status: 'ended', source: 'hook', name: null });
+    return { data, run: () => backfillTranscripts(join(dir, 'projects')) };
+  }
+
+  it('leaves an archived session in the archive, and still names it', async () => {
+    const { data, run } = await setUp();
+    const archived = join(data, 'archive', 'session-known.jsonl');
+    await writeFile(archived, '{"event":"session_start"}\n{"event":"stop"}\n');
+
+    const result = await run();
+
+    expect(await readdir(join(data, 'sessions'))).toEqual([]);
+    expect(await readFile(archived, 'utf-8')).toBe('{"event":"session_start"}\n{"event":"stop"}\n');
+    expect(result.repaired).toBe(0);
+    expect((await readRegistry())['known']!.name).toBe('angeleye-dev');
+  });
+
+  it('still repairs a session with no event file anywhere', async () => {
+    const { data, run } = await setUp();
+
+    expect((await run()).repaired).toBe(1);
+    expect(await readdir(join(data, 'sessions'))).toEqual(['session-known.jsonl']);
+  });
+});
+
 // ── scripts/audits/importer-shortfall.ts ─────────────────────────────────────
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
