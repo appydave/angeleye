@@ -1,7 +1,12 @@
 import { createHash } from 'node:crypto';
 import { Router } from 'express';
 import type { Server } from 'socket.io';
-import type { AngelEyeEvent, AngelEyeEventType } from '@appystack/shared';
+import type {
+  AngelEyeEvent,
+  AngelEyeEventType,
+  RegistryEntry,
+  SessionSubtype,
+} from '@appystack/shared';
 import { SOCKET_EVENTS } from '@appystack/shared';
 import { logger } from '../config/logger.js';
 import { env } from '../config/env.js';
@@ -40,6 +45,21 @@ async function linkParents(sessionId: string, cwd: string | undefined): Promise<
   } catch (err) {
     logger.warn({ err, sessionId }, 'linkParents failed (non-fatal)');
   }
+}
+
+const SILENT_SUBTYPE = 'meta.silent_session' as SessionSubtype;
+
+/** A junk mark given for another reason than "no prompt" is not the hooks' to change. */
+function keepOtherJunk(
+  existing: RegistryEntry | undefined,
+  updates: Partial<RegistryEntry>
+): Partial<RegistryEntry> {
+  const subtype = existing?.session_subtype;
+  if (!existing?.is_junk || subtype === undefined || subtype === SILENT_SUBTYPE) return updates;
+  const kept = { ...updates };
+  delete kept.is_junk;
+  delete kept.session_subtype;
+  return kept;
 }
 
 const EVENT_MAP: Record<string, AngelEyeEventType> = {
@@ -496,7 +516,7 @@ export function createHooksRouter(io: Server): Router {
           await updateRegistry(sessionId, {
             last_active: ts,
             ...(cwd !== undefined && { project_dir: cwd }),
-            ...classification,
+            ...keepOtherJunk(existing, classification),
             ...kindUpdate,
           });
           await linkParents(sessionId, cwd);
@@ -508,7 +528,7 @@ export function createHooksRouter(io: Server): Router {
           // pings — anything where Claude started but no user actually interacted.
           const hasNoUserPrompt = !allEvents.some((e) => e.event === 'user_prompt');
           const silentOverride = hasNoUserPrompt
-            ? { is_junk: true, session_subtype: 'meta.silent_session' }
+            ? { is_junk: true, session_subtype: SILENT_SUBTYPE }
             : {};
           // Compute final session_class with full event context. computeSessionClass
           // returns 'machine_signal' for zero-prompt sessions, so it stays consistent
@@ -521,12 +541,20 @@ export function createHooksRouter(io: Server): Router {
             session_kind: existingNow?.session_kind,
             trigger_command: classification.trigger_command,
           });
+          // A silent mark from an earlier close goes once there is a prompt.
+          const unmarkSilent =
+            !hasNoUserPrompt && existingNow?.session_subtype === SILENT_SUBTYPE
+              ? { session_subtype: undefined }
+              : {};
           await updateRegistry(sessionId, {
             status: 'ended',
             last_active: ts,
-            ...classification,
             session_class,
-            ...silentOverride,
+            ...keepOtherJunk(existingNow, {
+              ...classification,
+              ...unmarkSilent,
+              ...silentOverride,
+            }),
           });
           await archiveSession(sessionId);
           // Back up upstream JSONL before Claude Code purges it — fire-and-forget.

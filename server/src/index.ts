@@ -70,6 +70,8 @@ app.use(cors({ origin: corsOrigin }));
 // Hook events carry whole tool results. Every other route keeps the 100 KB default;
 // the second parser leaves a body the first one has already read.
 app.use('/hooks', express.json({ limit: '20mb' }));
+// Thousands of session ids don't fit in the default 100 kb
+app.use('/api/registry/backfill-scripted', express.json({ limit: '2mb' }));
 app.use(express.json());
 app.use(requestLogger);
 
