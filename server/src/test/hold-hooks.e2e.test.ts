@@ -5,6 +5,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { createServer as createHttpServer } from 'node:http';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -304,6 +305,29 @@ describe('holder stopped part way', () => {
     expect((await stat(join(folder, name!))).mode & 0o777).toBe(0o600);
     expect((await stat(folder)).mode & 0o777).toBe(0o700);
   }, 30_000);
+
+  // The server running before this change: no drain route. In production mode it answers with the page
+  it.each([404, 200])(
+    'runs the command under an older server that answers %i, and sends it nothing',
+    async (status) => {
+      wait = '1';
+      let posts = 0;
+      const old = createHttpServer((req, res) => {
+        if (req.method === 'POST') posts++;
+        res.writeHead(req.url === '/health' ? 200 : status).end('<html></html>');
+      });
+      await new Promise<void>((done) => old.listen(port, '127.0.0.1', done));
+      const held = holder('sh', '-c', 'echo ran-it; sleep 1');
+      await sleep(1000);
+      await fetch(`http://[::1]:${port}/hooks/Stop`, { method: 'POST', body: '{}' });
+      expect(await held.ended, held.output()).toBe(75);
+      expect(held.output()).toContain('ran-it');
+      expect(held.output()).toContain('left 1');
+      expect(posts).toBe(0);
+      old.close();
+    },
+    30_000
+  );
 
   it('refuses to start when something already listens on the port', async () => {
     const other = createServer();
