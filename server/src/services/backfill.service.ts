@@ -83,16 +83,110 @@ function extractSkillPrompt(content: string): string | null {
   return args ? `${command} ${args}` : command;
 }
 
+// ── What Was Typed ──────────────────────────────────────────────────────────
+
+/** Blocks Claude Code writes itself. Anything else, `<pasted_content>` and `<hc>` included, is typed. */
+const HARNESS_TAGS = new Set([
+  'system-reminder',
+  'local-command-caveat',
+  'local-command-stdout',
+  'local-command-stderr',
+  'command-name',
+  'command-message',
+  'command-args',
+  'task-notification',
+  'teammate-message',
+  'artifact-content-authored-by-others',
+  'bash-input',
+  'bash-stdout',
+  'bash-stderr',
+  'ide_opened_file',
+  'ide_selection',
+]);
+
+const OPENING_TAG_RE = /\s*<([A-Za-z][\w-]*)(?:\s[^<>]*)?>/y;
+const REMINDER_OPEN = '<system-reminder>';
+const REMINDER_CLOSE = '</system-reminder>';
+
 /**
- * Did a person (or a script) ask for something in this entry? Plain text counts, and so does a typed skill:
- * Claude Code writes it as `<command-message>` first, while its own commands (/clear, /model) start with
- * `<command-name>`. Skills used to be left out, so a session that only ran skills was never imported.
+ * Cut the harness blocks in front of the text, and any reminders after it. A harness tag that is never
+ * closed takes the rest of the text with it. Reminders in the middle of typed text are left alone.
+ * Walks by index, so a very large message stays quick.
  */
-export function isRealPrompt(entry: Record<string, unknown>): boolean {
-  if (entry.type !== 'user' || entry.isMeta) return false;
+function splitHarness(text: string): { typed: string; harness: string; firstTag?: string } {
+  let start = 0;
+  let firstTag: string | undefined;
+  for (;;) {
+    OPENING_TAG_RE.lastIndex = start;
+    const match = OPENING_TAG_RE.exec(text);
+    const tag = match?.[1];
+    if (!match || !tag || !HARNESS_TAGS.has(tag)) break;
+    // Reminders and the /clear caveat come before what was asked for; they don't say what kind it was
+    if (tag !== 'system-reminder' && tag !== 'local-command-caveat') firstTag ??= tag;
+    if (match[0].endsWith('/>')) {
+      start = OPENING_TAG_RE.lastIndex;
+      continue;
+    }
+    const close = text.indexOf(`</${tag}>`, OPENING_TAG_RE.lastIndex);
+    if (close < 0) return { typed: '', harness: text.slice(0, start), firstTag };
+    start = close + tag.length + 3;
+  }
+
+  let end = text.trimEnd().length;
+  while (text.endsWith(REMINDER_CLOSE, end)) {
+    // Search strictly inside this block, so the position always moves back
+    const open = text.lastIndexOf(
+      REMINDER_OPEN,
+      end - REMINDER_CLOSE.length - REMINDER_OPEN.length
+    );
+    if (open < start) break;
+    end = open;
+    while (end > start && /\s/.test(text[end - 1]!)) end--;
+  }
+
+  return { typed: text.slice(start, end).trim(), harness: text.slice(0, start), firstTag };
+}
+
+export interface Prompt {
+  text: string; // what the user_prompt event stores
+  counts: boolean; // worth importing a session for
+}
+
+/**
+ * What a person (or a script) typed in this entry, or null. The one place that decides it, for both the
+ * "is this session worth importing" count and the stored events.
+ *
+ * A typed skill counts: Claude Code writes it as `<command-message>` first. Its own commands (/clear,
+ * /model) start with `<command-name>`; alone they give an event but are not worth importing a session for.
+ */
+export function readPrompt(entry: Record<string, unknown>): Prompt | null {
+  if (entry.type !== 'user' || entry.isMeta || entry.isCompactSummary) return null;
+
   const content = (entry.message as Record<string, unknown> | undefined)?.content;
-  if (typeof content !== 'string') return false;
-  return !content.startsWith('<') || content.startsWith('<command-message>');
+  const parts = Array.isArray(content)
+    ? (content as Record<string, unknown>[]).map((b) => (b.type === 'text' ? b.text : null))
+    : [content];
+
+  const typed: string[] = [];
+  let command: string | null = null;
+  let isSkill = false;
+  for (const part of parts) {
+    if (typeof part !== 'string') continue;
+    const split = splitHarness(part);
+    if (split.firstTag === 'command-message' || split.firstTag === 'command-name') {
+      command ??= extractSkillPrompt(split.harness);
+      isSkill ||= split.firstTag === 'command-message';
+    }
+    if (split.typed && !split.typed.startsWith('[Request interrupted')) typed.push(split.typed);
+  }
+
+  if (isSkill && command) return { text: command, counts: true };
+  if (typed.length > 0) return { text: typed.join('\n'), counts: true };
+  return command ? { text: command, counts: false } : null;
+}
+
+export function isRealPrompt(entry: Record<string, unknown>): boolean {
+  return readPrompt(entry)?.counts ?? false;
 }
 
 /** Project folders never to import, from ANGELEYE_SKIP_PROJECTS: folder names as in ~/.claude/projects, comma-separated. */
@@ -112,31 +206,17 @@ function transcriptToEvents(sessionId: string, entries: unknown[]): AngelEyeEven
     const ts = (e.timestamp as string) ?? new Date().toISOString();
     const cwd = (e.cwd as string) ?? '';
 
-    if (e.type === 'user' && !e.isMeta) {
-      const content = (e.message as Record<string, unknown>)?.content;
-      if (typeof content === 'string' && content.length > 0) {
-        // Skip system-reminder and other meta XML, but extract skill-expanded prompts
-        let prompt: string | null = null;
-        if (content.startsWith('<')) {
-          // Check for skill-expanded content (<command-name>...</command-name>)
-          prompt = extractSkillPrompt(content);
-          // Skip other XML content (system-reminder, etc.)
-        } else {
-          prompt = content;
-        }
-
-        if (prompt) {
-          events.push({
-            id: crypto.randomUUID(),
-            session_id: sessionId,
-            ts,
-            source: 'transcript',
-            event: 'user_prompt',
-            cwd,
-            prompt,
-          });
-        }
-      }
+    const prompt = readPrompt(e)?.text;
+    if (prompt) {
+      events.push({
+        id: crypto.randomUUID(),
+        session_id: sessionId,
+        ts,
+        source: 'transcript',
+        event: 'user_prompt',
+        cwd,
+        prompt,
+      });
     }
 
     if (e.type === 'assistant') {
