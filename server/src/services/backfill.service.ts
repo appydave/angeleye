@@ -242,11 +242,8 @@ function transcriptToEvents(sessionId: string, entries: unknown[]): AngelEyeEven
   return events;
 }
 
-/**
- * Has someone else got this session since the import started? The live hooks write a session's event
- * before its row, so either one is enough. Asked right before the first write; the row is read last.
- */
-async function alreadyRecorded(sessionId: string): Promise<boolean> {
+/** Is there an event file for this session? An ended session's file has been moved to the archive. */
+async function hasEventFile(sessionId: string): Promise<boolean> {
   for (const dir of [_sessionsDir(), _archiveDir()]) {
     try {
       await access(join(dir, `session-${sessionId}.jsonl`));
@@ -255,7 +252,15 @@ async function alreadyRecorded(sessionId: string): Promise<boolean> {
       // not there
     }
   }
-  return sessionId in (await readRegistry());
+  return false;
+}
+
+/**
+ * Has someone else got this session since the import started? The live hooks write a session's event
+ * before its row, so either one is enough. Asked right before the first write; the row is read last.
+ */
+async function alreadyRecorded(sessionId: string): Promise<boolean> {
+  return (await hasEventFile(sessionId)) || sessionId in (await readRegistry());
 }
 
 export async function backfillTranscripts(
@@ -298,15 +303,9 @@ export async function backfillTranscripts(
           needsWork = true;
         }
 
-        // Check if event file exists — re-extract events if missing
-        const eventFilePath = join(_sessionsDir(), `session-${sessionId}.jsonl`);
-        let hasEventFile = true;
-        try {
-          await access(eventFilePath);
-        } catch {
-          hasEventFile = false;
-          needsWork = true;
-        }
+        // Re-extract events only if there is no event file, live or archived
+        const hasEvents = await hasEventFile(sessionId);
+        if (!hasEvents) needsWork = true;
 
         // Chain links: always check (cheap string pre-filter) so existing rows get linked.
         // Idempotent — only writes when the parsed parents differ from what is stored.
@@ -336,7 +335,7 @@ export async function backfillTranscripts(
             }
 
             // Re-extract events if event file is missing
-            if (!hasEventFile) {
+            if (!hasEvents) {
               const entries = lines.map((l) => JSON.parse(l));
               const events = transcriptToEvents(sessionId, entries);
               for (const event of events) {
