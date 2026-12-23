@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -403,6 +403,7 @@ describe('importer-shortfall', () => {
 
     expect(stdout.trim().split('\n')).toEqual([
       'session files read: 4',
+      "too big to read whole, the importer can't import these: 0",
       'files with an unreadable line (the importer rejects these whole): 0',
       'sessions the importer would import, old rule: 2',
       'sessions the importer would import, new rule: 3',
@@ -414,6 +415,24 @@ describe('importer-shortfall', () => {
       'recorded live by hooks (not the importer): 1 sessions, 1 short, 1 messages missing (0 with no event file)',
     ]);
     expect(await fileStamps(data)).toEqual(before);
+  }, 60_000);
+
+  it('counts a file too big to read whole, and goes on', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'ae-shortfall-'));
+    await mkdir(join(dir, 'projects', 'proj'), { recursive: true });
+    const huge = join(dir, 'projects', 'proj', 'a-huge.jsonl');
+    // Sparse: just over the longest string Node can hold, without using the disk
+    await writeFile(huge, '');
+    await truncate(huge, 537_000_000);
+    await writeFile(join(dir, 'projects', 'proj', 'b-small.jsonl'), JSON.stringify(user('hi')));
+    await writeFile(join(dir, 'registry.json'), '{}');
+
+    const { stdout } = await shortfall(join(dir, 'projects'), dir);
+    await rm(dir, { recursive: true });
+
+    expect(stdout).toContain('session files read: 1\n');
+    expect(stdout).toContain("too big to read whole, the importer can't import these: 1\n");
+    expect(stdout).toContain('messages, new rule: 1\n');
   }, 60_000);
 
   it('fails, and creates nothing, when the data folder is not there', async () => {
