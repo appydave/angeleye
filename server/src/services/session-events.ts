@@ -1,5 +1,8 @@
 import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import type { AngelEyeEvent } from '@appystack/shared';
+import { logger } from '../config/logger.js';
+import { _archiveDir, _sessionsDir } from './registry.service.js';
 
 /**
  * A session can have two event files: the archive, and one in sessions/ (written after a resume, or by
@@ -142,4 +145,36 @@ export function mergeLines(archived: EventLine[], live: EventLine[]): EventLine[
   }
 
   return [...archived, ...added].sort((a, b) => a.at - b.at);
+}
+
+export interface SessionEvents {
+  /** The joined events, which is what a session is. */
+  events: AngelEyeEvent[];
+  /** Every row of both files, copies included, for looking one up by its id. */
+  all: AngelEyeEvent[];
+}
+
+const eventsOf = (lines: EventLine[]): AngelEyeEvent[] => lines.flatMap((l) => l.event ?? []);
+
+/**
+ * Read `session-<id>.jsonl` from both places, or null when there is neither. A file that can't be
+ * read is logged and left out. sessions/ is read first: archiving removes it only after the archive
+ * holds its rows, so reading in this order never misses them.
+ */
+export async function loadSession(sessionId: string): Promise<SessionEvents | null> {
+  const read = async (dir: string): Promise<EventLine[] | null> => {
+    try {
+      return await readLines(join(dir, `session-${sessionId}.jsonl`));
+    } catch (err) {
+      logger.error({ err, sessionId }, 'Failed to read session events');
+      return null;
+    }
+  };
+  const live = await read(_sessionsDir());
+  const archived = await read(_archiveDir());
+  if (live === null && archived === null) return null;
+  return {
+    events: eventsOf(mergeLines(archived ?? [], live ?? [])),
+    all: eventsOf([...(live ?? []), ...(archived ?? [])]),
+  };
 }
