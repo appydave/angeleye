@@ -108,7 +108,7 @@ describe('computeJobs', () => {
     expect(jobs.find((j) => j.prompt === 'second')!.turns).toBe(1);
   });
 
-  it('attributes subagent transcripts by first timestamp', async () => {
+  it('attributes subagent transcripts by first call', async () => {
     const u = { input_tokens: 1, output_tokens: 1 };
     await setup(
       [asst('2026-12-01T10:00:05Z', 'm1', 'claude-sonnet-5-5', u)],
@@ -122,6 +122,27 @@ describe('computeJobs', () => {
     );
     const jobs = await computeJobs('2026-12-01');
     expect(jobs[0].turns).toBe(2);
+  });
+
+  it('places a forked helper by its own calls, not the history it starts with', async () => {
+    const u = { input_tokens: 1, output_tokens: 1 };
+    const start = JSON.stringify({ type: 'user', timestamp: '2026-12-01T10:00:00.000Z' });
+    await setup(
+      [start],
+      // the hook records the prompt a moment after the transcript does
+      [
+        ['2026-12-01T10:00:00.020Z', 'first'],
+        ['2026-12-01T10:05:00Z', 'second'],
+      ]
+    );
+    const sub = join(dir, 'proj', SID, 'subagents');
+    await mkdir(sub, { recursive: true });
+    await writeFile(
+      join(sub, 'agent-x.jsonl'),
+      `${start}\n${asst('2026-12-01T10:05:30Z', 's1', 'claude-sonnet-5-5', u)}\n`
+    );
+    const jobs = await computeJobs('2026-12-01');
+    expect(jobs.map((j) => `${j.prompt} ${j.turns}`)).toEqual(['first 0', 'second 1']);
   });
 
   it('ignores prompts on other dates', async () => {

@@ -126,13 +126,9 @@ function toUsage(u: Record<string, unknown>): Usage {
   };
 }
 
-/** Stream a transcript; returns deduped assistant calls (first-seen key wins) and first timestamp. */
-async function scanTranscript(
-  path: string,
-  seen: Set<string>
-): Promise<{ calls: Call[]; firstTs: number | null }> {
+/** Stream a transcript; returns deduped assistant calls (first-seen key wins). */
+async function scanTranscript(path: string, seen: Set<string>): Promise<Call[]> {
   const calls: Call[] = [];
-  let firstTs: number | null = null;
   let stream;
   try {
     stream = createReadStream(path, { encoding: 'utf8' });
@@ -148,7 +144,6 @@ async function scanTranscript(
         continue;
       }
       const ts = typeof j.timestamp === 'string' ? Date.parse(j.timestamp) : NaN;
-      if (!Number.isNaN(ts) && firstTs === null) firstTs = ts;
       if (j.type !== 'assistant' || Number.isNaN(ts)) continue;
       const msg = j.message as Record<string, unknown> | undefined;
       const usage = msg?.usage as Record<string, unknown> | undefined;
@@ -164,7 +159,7 @@ async function scanTranscript(
   } catch {
     // unreadable transcript: treat as no calls
   }
-  return { calls, firstTs };
+  return calls;
 }
 
 async function listJsonl(dir: string): Promise<string[]> {
@@ -230,8 +225,7 @@ async function jobsForSession(
   if (!transcript || !(await exists(transcript))) return [];
 
   const seen = new Set<string>();
-  const main = await scanTranscript(transcript, seen);
-  const allCalls = [...main.calls];
+  const allCalls = await scanTranscript(transcript, seen);
 
   // Subagent transcripts: explicit paths from events, plus <session>/subagents/*.jsonl next to transcript.
   const subPaths = new Set<string>();
@@ -244,9 +238,9 @@ async function jobsForSession(
   for (const sp of subPaths) {
     if (!(await exists(sp))) continue;
     const sub = await scanTranscript(sp, seen);
-    if (sub.firstTs === null) continue;
-    // attribute the whole subagent transcript to the job whose window holds its first timestamp
-    const shifted = sub.calls.map((c) => ({ ...c, ts: sub.firstTs as number }));
+    // The whole subagent transcript goes to the job whose window holds its first call of its own.
+    // Not its first line: a forked agent's file starts with a copy of the session's history.
+    const shifted = sub.map((c) => ({ ...c, ts: sub[0].ts }));
     allCalls.push(...shifted);
   }
 
