@@ -63,9 +63,10 @@ describe('a resumed session, through the hook route', () => {
         ['UserPromptSubmit', { prompt }],
         ['SessionEnd', {}],
       ] as const) {
-        await request(app)
+        const res = await request(app)
           .post(`/hooks/${hook_event_name}`)
           .send({ hook_event_name, session_id: 'resumed', cwd: '/made/up', ...extra });
+        expect(res.status).toBe(202);
       }
       await drainHookQueue();
     };
