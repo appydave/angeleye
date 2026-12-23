@@ -182,6 +182,21 @@ describe('repair', () => {
     expect([await read(path('archive')), await read(indexPath())]).toEqual(first);
   });
 
+  it('reports the same lost rows on a second run, not counting the ones it added', async () => {
+    await writeFile(indexPath(), indexRow(0, 'user_prompt', '', 'p1') + INDEX());
+    await rawFile(
+      ...RAW()
+        .trim()
+        .split('\n')
+        .map((l) => JSON.parse(l)),
+      said('u3', 700, 'third')
+    );
+    const first = await run();
+    const second = await run();
+    expect(second.lost.events).toBe(first.lost.events);
+    expect(second.lost).toMatchObject({ storedUnderAnotherId: 0, alreadyRepaired: 2 });
+  });
+
   it('keeps a torn line, and undo gives the files back byte for byte', async () => {
     const torn = ARCHIVE() + '\n{"torn';
     await writeFile(path('archive'), torn);
