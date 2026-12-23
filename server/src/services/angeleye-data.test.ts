@@ -235,7 +235,7 @@ describe('getSessionEvents', () => {
     expect(events[1]?.id).toBe('evt-b');
   });
 
-  it('returns [] without throwing when JSONL contains a malformed line', async () => {
+  it('skips a malformed line and keeps the others', async () => {
     // Write a JSONL file with: one valid event line + one malformed line ("{bad json")
     await initAngelEyeDirs();
     const validEvent = makeEvent({
@@ -251,15 +251,9 @@ describe('getSessionEvents', () => {
       'utf-8'
     );
 
-    // current implementation wraps the full parse; per-line recovery is a future improvement
-    let result: Awaited<ReturnType<typeof getSessionEvents>> | undefined;
-    await expect(
-      (async () => {
-        result = await getSessionEvents('ses-malformed');
-      })()
-    ).resolves.toBeUndefined();
+    const result = await getSessionEvents('ses-malformed');
 
-    expect(result).toEqual([]);
+    expect(result.map((e) => e.id)).toEqual(['evt-valid']);
   });
 });
 
