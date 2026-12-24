@@ -43,3 +43,6 @@ playwright-report/
 
 .logs/
 .overmind.sock
+
+# Generated analysis data: kept outside this repo
+precomputed/
