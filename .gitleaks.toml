@@ -1,0 +1,10 @@
+# gitleaks' own rules, plus keys that follow an escaped line break or tab in JSON text ("\nKEY"),
+# which those rules miss.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "key-after-escaped-whitespace"
+description = "A key straight after an escaped line break or tab"
+regex = '''\\[nrt]((?:npm_[A-Za-z0-9]{36}|sk-ant-[A-Za-z0-9_\-]{12,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|gsk_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|xox[abposr]-[A-Za-z0-9\-]{10,}|AIza[A-Za-z0-9_\-]{35}|[rs]k_(?:live|test)_[A-Za-z0-9]{16,}))'''
+secretGroup = 1

@@ -1,1 +1,6 @@
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks git --staged --redact --no-banner -v . || exit 1
+else
+  echo "gitleaks is not installed: this commit was not checked for secrets"
+fi
 npx lint-staged
