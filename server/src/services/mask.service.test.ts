@@ -153,6 +153,16 @@ describe('mask', () => {
 });
 
 describe('maskOrBlank', () => {
+  it('keeps a list a list when it has to blank it', () => {
+    let deep: unknown = 'x';
+    for (let i = 0; i < 200_000; i++) deep = [deep];
+    vi.spyOn(logger, 'error').mockImplementationOnce(() => undefined);
+    const out = maskOrBlank([{ id: '1', event: 'stop', last_message: 'hello', payload: { deep } }]);
+    expect(out).toEqual([
+      { id: '1', event: 'stop', last_message: COULD_NOT_MASK, payload: COULD_NOT_MASK },
+    ]);
+  });
+
   it('blanks the texts, keeps the ids, and logs without them when masking fails', () => {
     let deep: unknown = 'A_TOKEN=' + V;
     for (let i = 0; i < 200_000; i++) deep = [deep];

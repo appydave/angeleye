@@ -120,6 +120,7 @@ function blank(value: unknown): unknown {
   if (value === null || typeof value !== 'object') {
     return typeof value === 'string' ? COULD_NOT_MASK : value;
   }
+  if (Array.isArray(value)) return value.map(blank);
   return Object.fromEntries(
     Object.entries(value).map(([k, v]) => [
       k,
