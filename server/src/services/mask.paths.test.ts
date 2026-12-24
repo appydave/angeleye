@@ -11,7 +11,11 @@ import { logger } from '../config/logger.js';
 import { errorHandler } from '../middleware/errorHandler.js';
 import { createHooksRouter, drainHookQueue } from '../routes/hooks.js';
 import { backfillTranscripts } from './backfill.service.js';
-import { extractTriggerArguments, findFirstRealPrompt } from './classifier.service.js';
+import {
+  detectPiiFlags,
+  extractTriggerArguments,
+  findFirstRealPrompt,
+} from './classifier.service.js';
 import { appendEnrichmentPass } from './enrichment.service.js';
 import { _setDataDir, initAngelEyeDirs, updateRegistry } from './registry.service.js';
 import { repair } from './repair.service.js';
@@ -91,6 +95,8 @@ describe('the hook route', () => {
     await hook({ hook_event_name: 'SessionEnd', reason: 'other' });
 
     const all = await everything();
+    // the watchers leave a flagged session alone, as they did when the value was stored
+    expect(detectPiiFlags(await events())).toContain('masked_secret');
     expect(all).not.toContain(V);
     expect(all).toContain('CONTROLWORD');
     expect(all).toContain(MASKED);
