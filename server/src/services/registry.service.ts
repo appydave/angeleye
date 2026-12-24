@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { Registry, RegistryEntry } from '@appystack/shared';
 import { logger } from '../config/logger.js';
+import { maskOrBlank } from './mask.service.js';
 
 // Module-level base dir — overridable via _setDataDir (test-only)
 let _baseDir: string = join(homedir(), '.claude', 'angeleye');
@@ -107,7 +108,10 @@ export function updateRegistry(sessionId: string, updates: RegistryUpdates): Pro
 async function _doUpdateRegistry(sessionId: string, change: RegistryUpdates): Promise<void> {
   try {
     const registry = await readRegistry();
-    const updates = typeof change === 'function' ? change(registry[sessionId]) : change;
+    // Names, first prompts and the like are copies of session text
+    const updates = maskOrBlank(
+      typeof change === 'function' ? change(registry[sessionId]) : change
+    );
     const existing = registry[sessionId] ?? {};
 
     // Self-heal sparse entries: fill in missing fields from incoming data
@@ -159,7 +163,7 @@ export function updateRegistryRows(
       const row = registry[id];
       const updates = row && change(row);
       if (!updates) continue;
-      registry[id] = { ...row, ...updates };
+      registry[id] = { ...row, ...maskOrBlank(updates) };
       changed++;
     }
     if (changed > 0) {

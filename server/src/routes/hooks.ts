@@ -33,6 +33,7 @@ import {
   canonicalProjectFromCwd,
 } from '../services/session-class.service.js';
 import { observe } from '../services/watchers/runner.js';
+import { COULD_NOT_MASK, maskOrBlank } from '../services/mask.service.js';
 
 /**
  * Record `derived-from` chain parents (e.g. /clear continuations) on the registry.
@@ -307,13 +308,16 @@ export function createHooksRouter(io: Server): Router {
 
   router.post('/hooks/:event', async (req, res) => {
     try {
-      const body = req.body as Record<string, unknown>;
+      const sent = req.body as Record<string, unknown>;
 
       // Stop hook guard — MUST be checked first to prevent infinite loops
-      if (body.stop_hook_active === true) {
+      if (sent.stop_hook_active === true) {
         res.status(200).json({ continue: true });
         return;
       }
+
+      // Secrets are masked here, once, before anything is read from the post, cut, hashed or logged.
+      const body = maskOrBlank(sent);
 
       const hookEventName =
         typeof body.hook_event_name === 'string' ? body.hook_event_name : req.params.event;
@@ -395,7 +399,12 @@ export function createHooksRouter(io: Server): Router {
         if (typeof body.tool_name === 'string') {
           event.tool_summary = summariseTool(body.tool_name, toolInput);
         }
-        if (eventType === 'tool_failure' && body.tool_input !== undefined) {
+        // Hashed after masking: the hash of a short secret can be guessed.
+        if (
+          eventType === 'tool_failure' &&
+          body.tool_input !== undefined &&
+          body.tool_input !== COULD_NOT_MASK
+        ) {
           event.input_hash = createHash('sha1')
             .update(JSON.stringify(body.tool_input))
             .digest('hex')

@@ -10,6 +10,7 @@ import type {
   WatcherRun,
 } from '@appystack/shared';
 import { watchersDir } from './config.js';
+import { maskOrBlank } from '../mask.service.js';
 
 /** Local calendar day, YYYY-MM-DD. */
 export function localDay(iso: string | number | Date = new Date()): string {
@@ -20,7 +21,7 @@ export function localDay(iso: string | number | Date = new Date()): string {
 
 async function append(file: string, row: unknown): Promise<void> {
   await mkdir(watchersDir(), { recursive: true });
-  await appendFile(join(watchersDir(), file), JSON.stringify(row) + '\n', 'utf-8');
+  await appendFile(join(watchersDir(), file), JSON.stringify(maskOrBlank(row)) + '\n', 'utf-8');
 }
 
 async function rows<T>(file: string): Promise<T[]> {

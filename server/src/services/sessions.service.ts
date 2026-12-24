@@ -16,6 +16,7 @@ import {
 import { appendToIndex } from './event-index.service.js';
 import { encodeProjectPath } from './claude-paths.js';
 import { readLines, mergeLines, loadSession } from './session-events.js';
+import { maskOrBlank } from './mask.service.js';
 
 export async function writeEvent(event: AngelEyeEvent): Promise<void> {
   const filePath = join(_sessionsDir(), `session-${event.session_id}.jsonl`);
@@ -40,6 +41,7 @@ export async function writeSessionName(
   name: string,
   projectDir: string
 ): Promise<void> {
+  const masked = maskOrBlank(name);
   // Expand ~ to home directory
   const expandedDir = projectDir.startsWith('~') ? homedir() + projectDir.slice(1) : projectDir;
 
@@ -56,8 +58,8 @@ export async function writeSessionName(
     return;
   }
 
-  const line1 = JSON.stringify({ type: 'custom-title', customTitle: name, sessionId }) + '\n';
-  const line2 = JSON.stringify({ type: 'agent-name', agentName: name, sessionId }) + '\n';
+  const line1 = JSON.stringify({ type: 'custom-title', customTitle: masked, sessionId }) + '\n';
+  const line2 = JSON.stringify({ type: 'agent-name', agentName: masked, sessionId }) + '\n';
 
   await appendFile(jsonlPath, line1 + line2, 'utf-8');
 }
