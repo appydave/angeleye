@@ -121,24 +121,29 @@ export async function record(w: WatcherSettings, result: EvalResult): Promise<vo
 async function handle(event: AngelEyeEvent): Promise<void> {
   const { file } = await loadConfig();
   if (!machineOn(file)) return;
-  const active = file.watchers.filter(
-    (w) => w.enabled && w.mode !== 'off' && w.when.kind === 'live'
+  // frustration-go also checks each stop, for a go acted on
+  const nonGoCheck = (w: WatcherSettings) => w.id === 'frustration-go' && event.event === 'stop';
+  const reading = file.watchers.filter(
+    (w) =>
+      w.enabled &&
+      w.mode !== 'off' &&
+      w.when.kind === 'live' &&
+      (w.reads.event === event.event || nonGoCheck(w))
   );
-  if (!active.length) return;
+  // Before the load: loading and masking a long session blocks the server
+  if (!reading.length) return;
   // Earlier events may be from before masking, and findings and model calls quote them
   const all = maskOrBlank(await getSessionEvents(event.session_id));
   const runs = await readRuns(localDay(event.ts));
   const budget = budgetFrom(runs);
 
-  for (const w of active) {
-    const isNonGoCheck = w.id === 'frustration-go' && event.event === 'stop';
-    if (w.reads.event !== event.event && !isNonGoCheck) continue;
+  for (const w of reading) {
     const skip = await excluded(event.session_id, all, w, file.ignore_pii_flags);
     if (skip.reason) {
       await saveRun(baseRun(w, event, { status: 'skipped_excluded', error: skip.reason }));
       continue;
     }
-    if (isNonGoCheck) {
+    if (nonGoCheck(w)) {
       const f = actedOnNonGo(w, event, runs, all, skip.project);
       if (f && w.mode === 'live') await saveFinding(f);
       continue;
