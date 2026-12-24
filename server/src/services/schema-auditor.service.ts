@@ -220,6 +220,25 @@ export function detectSurprises(
 
 // ── Fire-and-forget writer ───────────────────────────────────────────────────
 
+// Surprises already written on `seenDay` (UTC), per audit folder. Only one day
+// is kept, so memory does not grow. It is in memory only: a restart may write
+// a day's lines once more. We accept that rather than read the log back.
+let seenDay = '';
+const seenByDir = new Map<string, Set<string>>();
+
+function seenFor(auditDir: string, day: string): Set<string> {
+  if (day !== seenDay) {
+    seenByDir.clear();
+    seenDay = day;
+  }
+  let seen = seenByDir.get(auditDir);
+  if (!seen) {
+    seen = new Set();
+    seenByDir.set(auditDir, seen);
+  }
+  return seen;
+}
+
 export async function auditPayload(
   hookName: string,
   eventType: string,
@@ -229,17 +248,34 @@ export async function auditPayload(
     const surprises = detectSurprises(hookName, eventType, payload);
     if (surprises.length === 0) return;
 
+    const ts = new Date().toISOString();
+    const auditDir = _auditDir();
+    const seen = seenFor(auditDir, ts.slice(0, 10));
+    const fresh = new Map<string, SchemaSurprise>();
+    for (const surprise of surprises) {
+      const { field, expected, got } = surprise;
+      const key = JSON.stringify([hookName, eventType, field, expected, got]);
+      if (!seen.has(key)) fresh.set(key, surprise);
+    }
+    if (fresh.size === 0) return;
+
     const entry: AuditEntry = {
-      ts: new Date().toISOString(),
+      ts,
       hook: hookName,
       event_type: eventType,
-      surprises,
+      surprises: [...fresh.values()],
     };
 
-    const auditDir = _auditDir();
-    await mkdir(auditDir, { recursive: true });
-    const filePath = join(auditDir, 'hook-schema-surprises.jsonl');
-    await appendFile(filePath, JSON.stringify(entry) + '\n', 'utf-8');
+    // Marked before the first await, so calls at the same moment skip these.
+    for (const key of fresh.keys()) seen.add(key);
+    try {
+      await mkdir(auditDir, { recursive: true });
+      const filePath = join(auditDir, 'hook-schema-surprises.jsonl');
+      await appendFile(filePath, JSON.stringify(entry) + '\n', 'utf-8');
+    } catch (err) {
+      for (const key of fresh.keys()) seen.delete(key);
+      throw err;
+    }
   } catch (err) {
     logger.warn({ err, hookName, eventType }, 'Schema audit write failed — ignoring');
   }

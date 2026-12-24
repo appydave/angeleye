@@ -97,7 +97,7 @@ Location: `~/.claude/angeleye/`
   archive/
     session-<session_id>.jsonl     <- rotated here at session end
   audit/
-    hook-schema-surprises.jsonl    <- schema drift log entries
+    hook-schema-surprises.jsonl    <- schema drift log, each surprise once per UTC day
 ```
 
 **Write safety:** All writes to `registry.json` go through a serial promise queue (`writeQueue`) with atomic temp-file-then-rename. This handles concurrent hook POSTs within a single process. No file locking — running two AngelEye instances against the same data dir will corrupt the registry.
@@ -259,7 +259,7 @@ Session JSONL files rotated here after `session_end` is received. Same schema as
 
 ### audit/hook-schema-surprises.jsonl
 
-Written when incoming hook payloads contain fields that differ from expectations in `HOOK_SCHEMA_EXPECTATIONS`. Each line is an `AuditEntry`:
+Written when incoming hook payloads contain fields that differ from expectations in `HOOK_SCHEMA_EXPECTATIONS`. Each surprise (hook + event type + field + expected + got) is written at most once per UTC day, so a line holds only the surprises that are new that day. The memory of what was written is not persisted: a server restart may repeat a day's lines once. Each line is an `AuditEntry`:
 
 | Field        | Type   | Description                                                      |
 | ------------ | ------ | ---------------------------------------------------------------- |
