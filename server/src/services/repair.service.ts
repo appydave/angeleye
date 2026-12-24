@@ -27,6 +27,7 @@ import {
   TOOL_LATE_MS,
   type EventLine,
 } from './session-events.js';
+import { maskText } from './mask.service.js';
 
 /** Starts the id of a put-back event that had no index row, so undo knows which rows to drop. */
 const NEW_ID = 'r-';
@@ -181,9 +182,9 @@ const summariesOf = (entries: Entry[]): string[] =>
  */
 function promptGap(entries: Entry[], stored: string[]): number {
   const wanted = entries.filter((e) => readPrompt(e) !== null).length;
-  const left = [...stored];
+  const left = stored.map(maskText);
   for (const summary of summariesOf(entries)) {
-    const at = left.indexOf(summary);
+    const at = left.indexOf(maskText(summary));
     if (at >= 0) left.splice(at, 1);
   }
   return wanted - left.length;
@@ -271,8 +272,9 @@ function pairOff(
   }
 }
 
+// Stored prompts and Claude's own files are compared masked: events from before masking are not
 const sameText = (e: AngelEyeEvent) =>
-  e.event === 'user_prompt' && e.prompt ? e.prompt.trim() : undefined;
+  e.event === 'user_prompt' && e.prompt ? maskText(e.prompt).trim() : undefined;
 
 /**
  * The raw events that the stored lines don't have. A stored row that names its tool call or raw entry
@@ -291,9 +293,9 @@ function missingEvents(view: EventLine[], copies: AngelEyeEvent[], summaries: st
     return !(ref && named.has(ref));
   });
   const skip = new Set(named.values());
-  const summary = new Set(summaries);
+  const summary = new Set(summaries.map(maskText));
   const candidates = view.filter(
-    (l) => !skip.has(l) && !(l.event?.prompt !== undefined && summary.has(l.event.prompt))
+    (l) => !skip.has(l) && !(l.event?.prompt !== undefined && summary.has(maskText(l.event.prompt)))
   );
   const lines = new Set(candidates);
   const wanted = new Set(unnamed);
@@ -333,7 +335,7 @@ function toPutBack(
 /** Whether every event that could be seen before can still be seen: as itself, or its own put-back row. */
 function losesNothing(before: EventLine[], after: EventLine[]): boolean {
   const key = (l: EventLine) =>
-    l.event ? `${moment(l.event)}|${l.event.prompt ?? ''}` : l.raw.toString('latin1');
+    l.event ? `${moment(l.event)}|${maskText(l.event.prompt ?? '')}` : l.raw.toString('latin1');
   const seen = new Map<string, number>();
   for (const line of after) seen.set(key(line), (seen.get(key(line)) ?? 0) + 1);
   return before.every((line) => {

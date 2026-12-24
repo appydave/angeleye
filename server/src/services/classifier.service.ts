@@ -14,6 +14,7 @@ import type {
   ToolPattern,
 } from '@appystack/shared';
 import { resolveOverlay } from './overlay.service.js';
+import { maskText } from './mask.service.js';
 
 export interface ClassificationResult {
   is_junk: boolean;
@@ -317,7 +318,8 @@ export function findFirstRealPrompt(events: AngelEyeEvent[]): string | undefined
     // Skip paste-as-prompt (too long to be a natural first prompt)
     if (prompt.length > 2000) continue;
 
-    return prompt.slice(0, 200);
+    // Masked before the cut: a key cut short no longer looks like one
+    return maskText(prompt).slice(0, 200);
   }
 
   return undefined;
@@ -450,7 +452,7 @@ export function extractTriggerArguments(events: AngelEyeEvent[]): string | null 
   const firstPrompt = events.find((e) => e.event === 'user_prompt');
   if (!firstPrompt?.prompt) return null;
 
-  const trimmed = firstPrompt.prompt.trim();
+  const trimmed = maskText(firstPrompt.prompt).trim();
   const match = trimmed.match(SLASH_COMMAND_PATTERN);
   if (!match) return null;
 

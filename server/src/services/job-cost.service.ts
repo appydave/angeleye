@@ -6,6 +6,7 @@ import { createInterface } from 'node:readline';
 import { getDataDir, _archiveDir, _sessionsDir } from './registry.service.js';
 import { loadSession } from './session-events.js';
 import { logger } from '../config/logger.js';
+import { maskText } from './mask.service.js';
 
 // Ported from ~/dev/appyrigs/tools/spend-telemetry/spend.py PRICES (2026-12-12); keep in sync
 // USD per million tokens: [input, cache-write-5m, cache-write-1h, cache-read, output]
@@ -277,7 +278,7 @@ async function jobsForSession(
       session: sessionId,
       started: p.tsIso,
       sender: parseSender(p.prompt),
-      prompt: p.prompt.replace(/\s+/g, ' ').trim().slice(0, 120),
+      prompt: maskText(p.prompt).replace(/\s+/g, ' ').trim().slice(0, 120),
       model,
       turns: mine.length,
       input,

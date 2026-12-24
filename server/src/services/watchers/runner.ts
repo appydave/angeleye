@@ -14,6 +14,7 @@ import { actedOnNonGo, baseRun, evaluate, type EvalResult } from './evaluate.js'
 import { askHaiku, type AskModel } from './haiku.js';
 import { push, type PushDeps } from './push.js';
 import { addPromise, localDay, readFindings, readRuns, saveFinding, saveRun } from './store.js';
+import { maskOrBlank } from '../mask.service.js';
 
 let ask: AskModel = askHaiku;
 let pushDeps: PushDeps = {};
@@ -124,7 +125,8 @@ async function handle(event: AngelEyeEvent): Promise<void> {
     (w) => w.enabled && w.mode !== 'off' && w.when.kind === 'live'
   );
   if (!active.length) return;
-  const all = await getSessionEvents(event.session_id);
+  // Earlier events may be from before masking, and findings and model calls quote them
+  const all = maskOrBlank(await getSessionEvents(event.session_id));
   const runs = await readRuns(localDay(event.ts));
   const budget = budgetFrom(runs);
 

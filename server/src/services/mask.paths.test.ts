@@ -1,6 +1,6 @@
 /** No secret value reaches AngelEye's files, whichever way the text came in. Values are made up. */
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import express from 'express';
@@ -250,10 +250,15 @@ describe.each(CASES)('matching: $name', ({ archive, sessions, typed }) => {
   async function setUp(missing: boolean) {
     await writeFile(join(dataDir, 'registry.json'), JSON.stringify({ s: {} }));
     await writeFile(file('archive'), jsonl(archive));
-    if (sessions.length) await writeFile(file('sessions'), jsonl(sessions));
-    // Each typed prompt is well before its stored row, and the missing one is right beside the first
+    if (sessions.length) {
+      await writeFile(file('sessions'), jsonl(sessions));
+      // older than the repair's hour, or it is left alone as active
+      await utimes(file('sessions'), new Date(at(60)), new Date(at(60)));
+    }
+    // Each typed prompt is well before its stored row. The missing one comes first and is near the
+    // first row, so by time alone it would take that row and the stored prompt would be added again.
     const raw = typed.map((t, i) => said(`u${i}`, i * 40, t));
-    if (missing) raw.push(said('new', 20, 'a later question'));
+    if (missing) raw.unshift(said('new', -10, 'a later question'));
     await writeFile(join(projectsDir, '-made-up', 's.jsonl'), jsonl(raw));
   }
   const run = () => repair({ dataDir, projectsDir, write: true });
@@ -262,7 +267,7 @@ describe.each(CASES)('matching: $name', ({ archive, sessions, typed }) => {
     await setUp(false);
     const before = await bytes();
     for (let i = 0; i < 2; i++) {
-      expect((await run()).added.events).toBe(0);
+      expect(await run()).toMatchObject({ added: { events: 0 }, skippedActive: 0 });
       await backfillTranscripts(projectsDir);
       expect(await bytes()).toEqual(before);
       expect((await shown()).map(masked)).toEqual(typed.map(masked));
@@ -278,6 +283,23 @@ describe.each(CASES)('matching: $name', ({ archive, sessions, typed }) => {
     );
     expect((await run()).added.events).toBe(0);
     expect(await bytes()).toEqual(after);
+  });
+});
+
+describe('the joined view', () => {
+  it('gives a masked copy to its unmasked row, not to a nearer one', async () => {
+    await writeFile(
+      file('archive'),
+      jsonl([row('x', 1, 'another question'), row('p1', 18, FIRST)])
+    );
+    await writeFile(
+      file('sessions'),
+      jsonl([
+        row('c1', 0, FIRST_MASKED, 'transcript'),
+        row('c2', -58, 'another question', 'transcript'),
+      ])
+    );
+    expect((await events()).map((e) => e.id)).toEqual(['x', 'p1']);
   });
 });
 

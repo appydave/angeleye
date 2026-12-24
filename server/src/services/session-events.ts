@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { AngelEyeEvent } from '@appystack/shared';
 import { logger } from '../config/logger.js';
+import { maskText } from './mask.service.js';
 import { _archiveDir, _sessionsDir } from './registry.service.js';
 
 /**
@@ -76,6 +77,12 @@ function firstFrom(lines: EventLine[], time: number): number {
   return low;
 }
 
+/**
+ * The same prompt. Compared masked: the copy is, and a row stored before masking is not.
+ */
+const isSamePrompt = (a: string, b: string | undefined) =>
+  a === b || (b !== undefined && maskText(a) === maskText(b));
+
 /** The archived row this importer's copy stands for, if any. */
 function findMatch(
   copy: AngelEyeEvent,
@@ -92,7 +99,7 @@ function findMatch(
     const line = candidates[i]!;
     if (line.at > time + late) break;
     if (taken.has(line)) continue;
-    const samePrompt = copy.prompt !== undefined && line.event!.prompt === copy.prompt;
+    const samePrompt = copy.prompt !== undefined && isSamePrompt(copy.prompt, line.event!.prompt);
     const nearer = !best || Math.abs(line.at - time) < Math.abs(best.at - time);
     if (samePrompt !== bestSamePrompt ? samePrompt : nearer) {
       best = line;

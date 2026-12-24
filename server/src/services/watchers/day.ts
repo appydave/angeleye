@@ -5,6 +5,7 @@ import type { AngelEyeEvent } from '@appystack/shared';
 import { _archiveDir, _sessionsDir } from '../registry.service.js';
 import { getSessionEvents } from '../sessions.service.js';
 import { localDay } from './store.js';
+import { maskOrBlank } from '../mask.service.js';
 
 export interface DaySession {
   sessionId: string;
@@ -32,7 +33,8 @@ export async function sessionsOn(day: string): Promise<DaySession[]> {
   }
   const out: DaySession[] = [];
   for (const sessionId of ids) {
-    const events = await getSessionEvents(sessionId);
+    // Old stored events are not masked, and reports and model calls quote them
+    const events = maskOrBlank(await getSessionEvents(sessionId));
     const today = events.filter((e) => localDay(e.ts) === day);
     if (today.length) out.push({ sessionId, events, today });
   }

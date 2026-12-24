@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { EnrichmentPass, EnrichmentLogEntry } from '@appystack/shared';
 import { _enrichmentsDir, _enrichmentsLogPath } from './registry.service.js';
 import { logger } from '../config/logger.js';
+import { maskOrBlank } from './mask.service.js';
 
 function sidecarPath(sessionId: string): string {
   return join(_enrichmentsDir(), `${sessionId}.json`);
@@ -27,7 +28,7 @@ const writeQueue = new Map<string, Promise<void>>();
 
 export async function appendEnrichmentPass(sessionId: string, pass: EnrichmentPass): Promise<void> {
   const prev = writeQueue.get(sessionId) ?? Promise.resolve();
-  const next = prev.then(() => _doAppend(sessionId, pass));
+  const next = prev.then(() => _doAppend(sessionId, maskOrBlank(pass)));
   writeQueue.set(sessionId, next);
   try {
     await next;

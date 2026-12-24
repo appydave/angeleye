@@ -6,6 +6,7 @@ import { loadConfig, watchersDir } from './config.js';
 import { viewFindings } from './dedupe.js';
 import { closePromises, keptRate } from './promises-close.js';
 import { localDay, readFindings, readMissed, readPromises, readRuns } from './store.js';
+import { maskOrBlank } from '../mask.service.js';
 
 const DAY_MS = 86_400_000;
 
@@ -101,24 +102,27 @@ export async function weekly(now = new Date()) {
   await mkdir(dir, { recursive: true });
   const reportPath = join(dir, `weekly-${report.week}.json`);
   const reviewPath = join(dir, `review-${report.week}.md`);
-  await writeFile(reportPath, JSON.stringify(report, null, 2), 'utf-8');
+  await writeFile(reportPath, JSON.stringify(maskOrBlank(report), null, 2), 'utf-8');
+  // Findings stored before masking may still quote a value
   await writeFile(
     reviewPath,
-    [
-      `# Watchers review, ${report.week}`,
-      '',
-      'Mark each in AngelEye (Watchers view): right, wrong or don’t care.',
-      '',
-      ...review.map(
-        (f, i) => `${i + 1}. [${f.watcher}] ${f.summary} (${f.project}) id \`${f.id}\``
-      ),
-      '',
-      '## Did we miss these? (not flagged)',
-      '',
-      ...notFlagged.map(
-        (r) => `- [${r.watcher}] session ${r.session_id.slice(0, 8)} event ${r.event_id}`
-      ),
-    ].join('\n') + '\n',
+    maskOrBlank(
+      [
+        `# Watchers review, ${report.week}`,
+        '',
+        'Mark each in AngelEye (Watchers view): right, wrong or don’t care.',
+        '',
+        ...review.map(
+          (f, i) => `${i + 1}. [${f.watcher}] ${f.summary} (${f.project}) id \`${f.id}\``
+        ),
+        '',
+        '## Did we miss these? (not flagged)',
+        '',
+        ...notFlagged.map(
+          (r) => `- [${r.watcher}] session ${r.session_id.slice(0, 8)} event ${r.event_id}`
+        ),
+      ].join('\n') + '\n'
+    ),
     'utf-8'
   );
   // Marked rows are the test fixtures for the next prompt or rule change (no session text).

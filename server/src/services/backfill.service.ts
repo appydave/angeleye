@@ -6,6 +6,7 @@ import { readRegistry, updateRegistry, _sessionsDir, _archiveDir } from './regis
 import { writeEvent } from './sessions.service.js';
 import { parseDerivedFrom, hasSameParents } from './chain.service.js';
 import { isScriptedRun } from './scripted.service.js';
+import { maskOrBlank } from './mask.service.js';
 
 // ── Session Title Extraction ─────────────────────────────────────────────────────
 //
@@ -279,7 +280,7 @@ export function transcriptToEvents(sessionId: string, entries: unknown[]): Angel
         source: 'transcript',
         event: 'user_prompt',
         cwd,
-        prompt,
+        prompt: maskOrBlank(prompt),
       });
     }
 
