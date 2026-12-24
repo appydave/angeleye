@@ -22,20 +22,28 @@ const PREFIXED = [
   String.raw`(xox[abposr]-)[A-Za-z0-9\-]{10,}`,
 ].map((p) => new RegExp(START + p, 'gu'));
 
-const NAME = String.raw`(?:token|secret|password|api[_\-]?key)`;
+/**
+ * A word in either case, as Python's `(?i:...)` reads it: s is also ſ, k the Kelvin sign, i also İ
+ * and ı. Not the `i` flag, which would widen the value characters beside the word too.
+ */
+const ALSO: Record<string, string> = { i: '\\u0130\\u0131', k: '\\u212a', s: '\\u017f' };
+const anyCase = (word: string) =>
+  word.replace(/[a-z]/g, (c) => `[${c}${c.toUpperCase()}${ALSO[c] ?? ''}]`);
+
+const NAME = `(?:${['token', 'secret', 'password'].map(anyCase).join('|')}|${anyCase('api')}[_\\-]?${anyCase('key')})`;
 const QUOTE = String.raw`\\?["']`;
 const QUOTED = String.raw`([^"'${WS}\\]{16,})`;
-/** Each is (kept)(value). `i` only reaches the names and "bearer": nothing else has letters to fold. */
+/** Each is (kept)(value). */
 const NAMED = [
   // "name": "value"  'name': 'value'  and the backslash-escaped form
   String.raw`(${NAME}${QUOTE}[${WS}]*:[${WS}]*${QUOTE})${QUOTED}`,
   // NAME="value"  name = 'value'
   String.raw`(${NAME}[${WS}]*=[${WS}]*${QUOTE})${QUOTED}`,
   // Authorization: Bearer value
-  String.raw`((?<![\p{L}\p{N}_])bearer[${WS}]+)([A-Za-z0-9_\-.=+\/]{16,})`,
+  String.raw`((?<![\p{L}\p{N}_])${anyCase('bearer')}[${WS}]+)([A-Za-z0-9_\-.=+\/]{16,})`,
   // NAME=value
   String.raw`(${NAME}=)([^${WS}"'${'`'};&|\(\)<>\[\]\\,]{16,})(?![\(\[])`,
-].map((p) => new RegExp(p, 'giu'));
+].map((p) => new RegExp(p, 'gu'));
 
 /** Values that are a reference or a placeholder, not a secret. */
 const NOT_A_VALUE = [
@@ -47,8 +55,12 @@ const NOT_A_VALUE = [
  * Names that end in "token" but only mark a place or a conversation; agents need these values
  * (OpenRig resume tokens, next-page and sync tokens from Gmail, Calendar and Drive).
  */
-const HARMLESS = /(?:page|resume|sync|continuation|cursor)[_-]?(?:token)?(?=\n?$)/iu;
-const SECRET_KEY = new RegExp(`${NAME}(?=\\n?$)`, 'iu');
+const HARMLESS = new RegExp(
+  `(?:${['page', 'resume', 'sync', 'continuation', 'cursor'].map(anyCase).join('|')})` +
+    `[_\\-]?(?:${anyCase('token')})?(?=\\n?$)`,
+  'u'
+);
+const SECRET_KEY = new RegExp(`${NAME}(?=\\n?$)`, 'u');
 const DIGIT = /[\p{Nd}²³¹⁰⁴-⁹₀-₉]/u;
 const SPACE = new RegExp(`[${WS}]`);
 /** An image or other binary payload. Text that is only called `data` does not look like this. */
@@ -63,11 +75,22 @@ function named(match: string, keep: string, value: string, offset: number, whole
   return HARMLESS.test(before) || !isValue(value) ? match : keep + MASK;
 }
 
-export function maskText(text: string): string {
-  if (isShort(text)) return text;
+function maskOnce(text: string): string {
   let out = text;
   for (const rx of PREFIXED) out = out.replace(rx, `$1${MASK}`);
   for (const rx of NAMED) out = out.replace(rx, named);
+  return out;
+}
+
+/**
+ * Until nothing changes: a key glued to another only shows once the first is masked. So masking
+ * masked text changes nothing, which the importer's matching relies on.
+ */
+export function maskText(text: string): string {
+  if (isShort(text)) return text;
+  let out = maskOnce(text);
+  if (out === text) return out;
+  for (let next = maskOnce(out); next !== out; next = maskOnce(out)) out = next;
   return out;
 }
 

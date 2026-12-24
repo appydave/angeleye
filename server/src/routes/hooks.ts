@@ -316,11 +316,8 @@ export function createHooksRouter(io: Server): Router {
         return;
       }
 
-      // Secrets are masked here, once, before anything is read from the post, cut, hashed or logged.
-      const body = maskOrBlank(sent);
-
       const hookEventName =
-        typeof body.hook_event_name === 'string' ? body.hook_event_name : req.params.event;
+        typeof sent.hook_event_name === 'string' ? sent.hook_event_name : req.params.event;
 
       const eventType = EVENT_MAP[hookEventName];
       if (!eventType) {
@@ -328,13 +325,19 @@ export function createHooksRouter(io: Server): Router {
         const entry = {
           hook_event_name: hookEventName,
           seen_at: new Date().toISOString(),
-          payload_keys: Object.keys(body).slice(0, 20),
-          session_id: typeof body.session_id === 'string' ? body.session_id : 'unknown',
+          payload_keys: Object.keys(sent).slice(0, 20),
+          session_id: typeof sent.session_id === 'string' ? sent.session_id : 'unknown',
         };
         appendFile(_unknownHooksPath(), JSON.stringify(entry) + '\n', 'utf-8').catch(() => {});
         res.status(200).json({ continue: true });
         return;
       }
+
+      // Answered before any work on the post, so that a large one never makes the session wait.
+      res.status(202).json({ continue: true });
+
+      // Secrets are masked here, once, before anything is read from the post, cut, hashed or logged.
+      const body = maskOrBlank(sent);
 
       const sessionId = typeof body.session_id === 'string' ? body.session_id : 'unknown';
       const ts = receivedAt(req.get('x-angeleye-received-at')) ?? new Date().toISOString();
@@ -506,7 +509,7 @@ export function createHooksRouter(io: Server): Router {
 
       // ── Response boundary ──────────────────────────────────────────────────
       //
-      // Everything above is in-memory parsing. Everything below is I/O: registry
+      // The hook was answered above. Above this line is in-memory work, below it is I/O: registry
       // read/modify/write, JSONL append, session-class resolution, archiving.
       // That work used to run BEFORE the response, so every hook fire blocked the
       // Claude Code session for ~51 ms (~48 ms of it this block). At a p90 session
@@ -518,8 +521,6 @@ export function createHooksRouter(io: Server): Router {
       // job (docs/requirements/collection-layer-plugin-and-sentinel-2026-07-25.md),
       // not this handler's. `drainHookQueue()` is awaited on shutdown so an orderly
       // stop loses nothing.
-      res.status(202).json({ continue: true });
-
       enqueue(sessionId, async () => {
         // A holder sending again after it was stopped: the event may be stored already
         if (resend && (await loadSession(sessionId))?.all.some((e) => e.id === eventId)) return;
