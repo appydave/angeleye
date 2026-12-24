@@ -97,6 +97,76 @@ describe('maskText', () => {
     expect(maskText(maskText(glued))).toBe(maskText(glued));
   });
 
+  it('masks the added key formats and keeps the prefix', () => {
+    const h = '0123456789abcdef'.repeat(3); // 48 hex
+    const b = 'Ab1'.repeat(12); // 36
+    for (const [prefix, v] of [
+      ['npm_', b],
+      ['sk_', h],
+      ['sk_' + 'live_', b],
+      ['AIza', b.slice(0, 35)],
+      ['tskey-' + 'auth-', b],
+      ['eyJ', b + '.eyJ' + b + '.' + b],
+    ]) {
+      expect(maskText('x ' + prefix + v + ' y'), prefix).toBe('x ' + prefix + '[MASKED] y');
+    }
+  });
+
+  it('masks the added named forms', () => {
+    for (const [s, want] of [
+      ['x-api-key: ' + V, 'x-api-key: [MASKED]'],
+      ['token: ' + V, 'token: [MASKED]'],
+      ['run --token ' + V + ' now', 'run --token [MASKED] now'],
+      ['x --session-token ' + V, 'x --session-token [MASKED]'],
+      ['x --github-token ' + V, 'x --github-token [MASKED]'],
+      ['x --page-api-key ' + V, 'x --page-api-key [MASKED]'],
+      ["run --api-key '" + V + "'", "run --api-key '[MASKED]'"],
+      ['https://bob:' + V + '@example.com/x', 'https://bob:[MASKED]@example.com/x'],
+    ]) {
+      expect(maskText(s!)).toBe(want);
+    }
+  });
+
+  it('leaves alone ids, references, place-marker flags and relative paths', () => {
+    const u = '1b2c3d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d';
+    for (const s of [
+      'token: ' + u,
+      '--session-token ' + u,
+      'token: string | undefined',
+      'npm_config_user_agent',
+      'http://100.82.235.39:7150/a@b',
+      'https://bob:${PASS_WORD_2}@h.com',
+      '--token $TOKEN_FOR_M2_HOST',
+      '--page-token ' + V,
+      '--next-page-token ' + V,
+      '--resume-token ' + V,
+      '--sync-token ' + V,
+      '--continuation-token ' + V,
+      '--cursor-token ' + V,
+      'secret: docs/planning/2026-12-24-plan.md',
+      '--token runs/a1/token-file-2026.txt',
+      'sk_buff_alloc_2_times_in_kernel',
+      'token: 200000 input, 4096 output',
+    ]) {
+      expect(maskText(s)).toBe(s);
+    }
+  });
+
+  it('masks a key straight after an escaped line break or tab, also in nested JSON', () => {
+    const b = 'FAKE0123456789abcdef' + 'FAKE0123456789ab';
+    for (const prefix of ['npm_', 'gsk_', 'ghp_', 'sk-ant-' + 'oat01-']) {
+      for (const esc of ['\\n', '\\r', '\\t', '\\\\n']) {
+        const alone = 'my key' + esc + prefix + b;
+        const nested = JSON.stringify({ stdout: '{"prompt": "' + alone + '"}' });
+        for (const s of [alone, nested]) {
+          expect(maskText(s), prefix + esc).not.toContain(b);
+          expect(maskText(s), prefix + esc).toContain(MASK);
+        }
+      }
+    }
+    expect(maskText('xnpm_' + b)).toBe('xnpm_' + b); // still not inside a word
+  });
+
   it('stays quick on hostile text', () => {
     for (const text of [
       'x\n'.repeat(15000),
@@ -109,6 +179,11 @@ describe('maskText', () => {
       'token' + ' '.repeat(200_000),
       'token="' + 'a'.repeat(200_000),
       'a.'.repeat(100_000),
+      '://a:'.repeat(20_000) + 'a'.repeat(200_000),
+      '--' + 'a-'.repeat(100_000),
+      'eyJ'.repeat(60_000),
+      '.eyJ'.repeat(50_000),
+      'token:' + ' '.repeat(200_000),
     ]) {
       const from = performance.now();
       maskText(text);
