@@ -91,6 +91,12 @@ describe('maskText', () => {
     expect(maskText(once)).toBe(once);
   });
 
+  it('masks a key glued to another in one go, so masked text stays as it is', () => {
+    const glued = 'AKIA' + 'FAKE012345678901' + 'ghp_' + V + 'abcd';
+    expect(maskText(glued)).toBe('AKIA[MASKED]ghp_[MASKED]');
+    expect(maskText(maskText(glued))).toBe(maskText(glued));
+  });
+
   it('stays quick on hostile text', () => {
     for (const text of [
       'x\n'.repeat(15000),
