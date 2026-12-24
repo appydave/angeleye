@@ -328,6 +328,8 @@ export function findFirstRealPrompt(events: AngelEyeEvent[]): string | undefined
 // ── PII detection (B040) ──────────────────────────────────────────────────────
 
 const PII_PATTERNS: [string, RegExp][] = [
+  // A value was here before it was masked: the session still holds a secret, for the watchers' exclusion
+  ['masked_secret', /\[MASKED\]/],
   ['email', /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/],
   ['ipv4', /\b(?:(?:25[0-5]|2[0-4]\d|[01]?\d\d?)\.){3}(?:25[0-5]|2[0-4]\d|[01]?\d\d?)\b/],
   ['npm_token', /\bnpm_[a-zA-Z0-9]{20,}\b/],
