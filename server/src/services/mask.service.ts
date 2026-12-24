@@ -9,7 +9,10 @@ export const COULD_NOT_MASK = '[could not be masked]';
 
 /** What Python's `\s` matches; JavaScript's own takes in U+FEFF and leaves out U+001C-1F and U+0085. */
 const WS = String.raw`\t-\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000`;
-const START = String.raw`(?<![A-Za-z0-9_\-])`;
+/** Not inside a word; the n, r or t of an escaped line break or tab (JSON text) does not count as one. */
+const START = String.raw`(?:(?<![A-Za-z0-9_\-])|(?<=\\[nrt]))`;
+/** An id, not a secret, in the two unquoted forms (OpenRig resume tokens, session ids). */
+const NOT_UUID = String.raw`(?![0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-)`;
 
 const PREFIXED = [
   String.raw`(sk-ant-)[A-Za-z0-9_\-]{12,}`,
@@ -20,6 +23,13 @@ const PREFIXED = [
   String.raw`(gsk_)[A-Za-z0-9]{20,}`,
   String.raw`(AKIA)[0-9A-Z]{16}(?![0-9A-Z])`,
   String.raw`(xox[abposr]-)[A-Za-z0-9\-]{10,}`,
+  // npm, ElevenLabs, Stripe, Google, Tailscale, JWT
+  String.raw`(npm_)[A-Za-z0-9]{36}(?![A-Za-z0-9])`,
+  String.raw`(sk_)[0-9a-f]{40,}(?![A-Za-z0-9])`,
+  String.raw`([rs]k_(?:live|test)_)[A-Za-z0-9]{16,}`,
+  String.raw`(AIza)[A-Za-z0-9_\-]{35}(?![A-Za-z0-9_\-])`,
+  String.raw`(tskey-[a-z]{2,12}-)[A-Za-z0-9\-]{16,}`,
+  String.raw`(eyJ)[A-Za-z0-9_\-]{8,}\.eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{16,}`,
 ].map((p) => new RegExp(START + p, 'gu'));
 
 /**
@@ -43,12 +53,19 @@ const NAMED = [
   String.raw`((?<![\p{L}\p{N}_])${anyCase('bearer')}[${WS}]+)([A-Za-z0-9_\-.=+\/]{16,})`,
   // NAME=value
   String.raw`(${NAME}=)([^${WS}"'${'`'};&|\(\)<>\[\]\\,]{16,})(?![\(\[])`,
+  // x-api-key: value    token: value   (header or YAML, no quotes)
+  String.raw`(${NAME}:[ \t]*)${NOT_UUID}([A-Za-z0-9_\-.+\/=~]{16,})(?![A-Za-z0-9_\-.+\/=~\(\[:])`,
+  // --token value   --api-key value
+  String.raw`(--(?!(?:[a-z]+-)*(?:page|resume|sync|continuation|cursor)-token)(?:[a-z]+-)*${NAME}[ \t]+["']?)${NOT_UUID}([A-Za-z0-9_\-.+\/=~]{16,})`,
+  // https://user:password@host
+  String.raw`(:\/\/[^${WS}\/:@"'<>]{1,64}:)([^${WS}\/:@"'<>]{8,})(?=@[A-Za-z0-9])`,
 ].map((p) => new RegExp(p, 'gu'));
 
 /** Values that are a reference or a placeholder, not a secret. */
 const NOT_A_VALUE = [
   /^(?:[$<{%*/~]|\.{1,2}\/|https?:|\[MASKED)/, // variable, placeholder, path, url
   /^[A-Za-z_]+(?:\??\.[A-Za-z_][A-Za-z0-9_]*)+(?=\n?$)/, // process.env.X, config.apiKey
+  /^[\p{L}\p{N}_-]+(?:\/[\p{L}\p{N}_.-]+)+\.[a-z]{1,5}(?=\n?$)/u, // docs/plans/2026-plan.md
   /\[MASKED\]/,
 ];
 /**
