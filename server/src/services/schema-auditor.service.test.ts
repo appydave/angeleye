@@ -1,7 +1,7 @@
-import { mkdtemp, rm, readFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { _setDataDir, initAngelEyeDirs } from './registry.service.js';
 import { detectSurprises, auditPayload, type SchemaExpectation } from './schema-auditor.service.js';
 
@@ -132,5 +132,86 @@ describe('auditPayload', () => {
     await expect(
       auditPayload('PostToolUse', 'tool_use', { session_id: 'ses-1' })
     ).resolves.toBeUndefined();
+  });
+});
+
+// ── auditPayload: each surprise once per UTC day ────────────────────────────
+
+describe('auditPayload once a day', () => {
+  // tool_name is required on tool_use, so this yields exactly one surprise
+  const payload = { session_id: 'ses-1' };
+  const send = (body: Record<string, unknown> = payload) =>
+    auditPayload('PostToolUse', 'tool_use', body);
+
+  const logPath = (dir: string) => join(dir, 'audit', 'hook-schema-surprises.jsonl');
+  const readLines = async (dir: string = testDir) =>
+    (await readFile(logPath(dir), 'utf-8'))
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line) as { ts: string; surprises: unknown[] });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('writes one line for the same payload sent 50 times', async () => {
+    for (let i = 0; i < 50; i++) await send();
+    expect(await readLines()).toHaveLength(1);
+  });
+
+  it('writes one line for 50 calls at the same moment', async () => {
+    await Promise.all(Array.from({ length: 50 }, () => send()));
+    expect(await readLines()).toHaveLength(1);
+  });
+
+  it('writes only the new surprise when a second field appears', async () => {
+    await send();
+    await send({ ...payload, extra: true });
+
+    const lines = await readLines();
+    expect(lines).toHaveLength(2);
+    expect(lines[1].surprises).toEqual([{ field: 'extra', expected: 'missing', got: 'boolean' }]);
+  });
+
+  it('writes the surprise again on the next UTC day', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-03-01T23:59:00.000Z'));
+    await send();
+    await send();
+    vi.setSystemTime(new Date('2026-03-02T00:01:00.000Z'));
+    await send();
+    await send();
+
+    expect((await readLines()).map((line) => line.ts)).toEqual([
+      '2026-03-01T23:59:00.000Z',
+      '2026-03-02T00:01:00.000Z',
+    ]);
+  });
+
+  it('tries a failed write again on the next call, then stays quiet', async () => {
+    // A directory where the log file should be makes the append fail
+    await mkdir(logPath(testDir), { recursive: true });
+    await send();
+    await rm(logPath(testDir), { recursive: true });
+
+    await send();
+    await send();
+    expect(await readLines()).toHaveLength(1);
+  });
+
+  it('does not share memory between data folders', async () => {
+    const otherDir = await mkdtemp(join(tmpdir(), 'angeleye-audit-other-'));
+    try {
+      await send();
+      await send();
+      _setDataDir(otherDir);
+      await send();
+      await send();
+
+      expect(await readLines(testDir)).toHaveLength(1);
+      expect(await readLines(otherDir)).toHaveLength(1);
+    } finally {
+      await rm(otherDir, { recursive: true, force: true });
+    }
   });
 });
