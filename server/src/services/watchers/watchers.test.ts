@@ -289,6 +289,30 @@ describe('free rules', () => {
     expect(doneClaimRule('Here is what I found.', [])).toBe('skip');
   });
 
+  it('done-claim: a bare message that says something passed is judged, not flagged free', () => {
+    const named = [
+      'The login fix is live. The second checker passed it.',
+      'The search works. Its checks passed on the test machine.',
+      'The page count is fixed. The trial run passed 3 of 3.',
+    ];
+    for (const m of named) expect(doneClaimRule(m, []), m).toBe('unclear');
+    // Nothing named as passed: still flagged without a model call.
+    expect(doneClaimRule('The uploader is fixed and live.', [])).toBe('flag');
+    expect(doneClaimRule('The CSV reader crashed on a blank row. It is fixed now.', [])).toBe(
+      'flag'
+    );
+  });
+
+  it('done-no-proof: a stated second-hand report is an accepted kind of backing', () => {
+    const reply = '{"claims_done":true,"claim":"button added","proof":"report","confidence":0.9}';
+    expect(parseAnswer('done-no-proof', reply)).toMatchObject({ proof: 'report' });
+  });
+
+  it('done-no-proof: the prompt and rule versions moved with the change', () => {
+    const dnp = DEFAULT_WATCHERS_FILE.watchers.find((x) => x.id === 'done-no-proof');
+    expect(dnp).toMatchObject({ prompt_version: 3, rule_version: 2 });
+  });
+
   it('spinning: 3rd identical error fires, 4th updates the same finding, noise ignored', () => {
     const b = FIXTURE.filter((e) => e.session_id === 'ses-b');
     expect(spinning(b, ev('ses-b-2'))).toBeNull();

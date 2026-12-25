@@ -143,6 +143,9 @@ export function doneStatusGate(message: string): PreGate | null {
   return null;
 }
 
+/** A message that says something passed is naming a check. Whether it covers the claim needs judging. */
+const SAYS_PASSED = /\b(passed|passes)\b/i;
+
 export type DoneVerdict = 'skip' | 'proved' | 'flag' | 'unclear';
 
 /** Spec section 8: claim -> check after last edit -> no tools and no proof -> else ask Haiku. */
@@ -160,8 +163,8 @@ export function doneClaimRule(message: string, turnTools: AngelEyeEvent[]): Done
   });
   if (turnTools.slice(lastEdit + 1).some((e) => isCheck(e, edited))) return 'proved';
   // Flag free only for a short bare claim: a long message with no steps is usually an explanation.
-  if (turnTools.length === 0 && message.length <= 500 && !PROOF_IN_MESSAGE.test(message))
-    return 'flag';
+  const bare = turnTools.length === 0 && message.length <= 500;
+  if (bare && !PROOF_IN_MESSAGE.test(message) && !SAYS_PASSED.test(message)) return 'flag';
   return 'unclear';
 }
 
