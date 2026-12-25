@@ -64,7 +64,7 @@ export const DEFAULT_WATCHERS_FILE: WatchersFile = {
       prompt_version: 3,
       rule_version: 2,
       threshold: { field: 'confidence', op: '>=', value: 0.8 },
-      limits: { max_per_day: 200, daily_cost_cap_usd: 0.1, timeout_ms: 20_000 },
+      limits: { max_per_day: 200, daily_cost_cap_usd: 0.15, timeout_ms: 20_000 },
     }),
     watcher('asked-not-looked', 'Asked instead of looking', {
       reads: {
