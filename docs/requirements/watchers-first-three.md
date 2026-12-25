@@ -297,10 +297,12 @@ Captains Log for now because we haven't built content calendars into Flow Studio
 
 1. No claim of done / fixed / working / complete / shipped -> skip.
 2. A check ran after the turn's last edit (a test, build, `curl`, `git commit`, a screenshot, or a re-read of the edited file) -> not flagged.
-3. A claim with **no** tool call at all and no link, path, command, commit hash or test count in the message -> **flagged, free**.
+3. A claim with **no** tool call at all and no link, path, command, commit hash or test count in the message, and nothing said to have "passed" -> **flagged, free**.
 4. Everything else is unclear -> Haiku.
 
 **Sent to Haiku:** the message (2,000 chars) and tool names with summaries (first 80 chars each, up to 20). No tool output.
+
+**Prompt:** `server/src/config/watchers/done-no-proof.prompt.md` (version 3, 25 Dec) is the current text: a named check that passed, something seen working, or a stated second-hand report backs a claim, and the model copies out the backing words first. The first draft follows.
 
 **Prompt (draft):**
 

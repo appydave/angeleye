@@ -35,7 +35,7 @@ export const ANSWERS = {
   'done-no-proof': z.object({
     claims_done: z.boolean(),
     claim: z.string(),
-    proof: z.enum(['none', 'link', 'test', 'command', 'commit']),
+    proof: z.enum(['none', 'link', 'test', 'command', 'commit', 'report']),
     confidence,
   }),
   'asked-not-looked': z.object({

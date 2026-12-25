@@ -61,7 +61,8 @@ export const DEFAULT_WATCHERS_FILE: WatchersFile = {
     watcher('done-no-proof', '"Done" with no proof', {
       reads: { event: 'stop', fields: ['last_message', 'turn.tool_summary'], max_chars: 2000 },
       gate: { kind: 'word_check', id: 'done-claim' },
-      prompt_version: 2,
+      prompt_version: 3,
+      rule_version: 2,
       threshold: { field: 'confidence', op: '>=', value: 0.8 },
       limits: { max_per_day: 200, daily_cost_cap_usd: 0.1, timeout_ms: 20_000 },
     }),
