@@ -12,9 +12,9 @@ Step 2. If there is a claim, what backs THAT claim? Proof quoted in the message 
 - "link": a link, file path or named page or note where the finished thing can be seen.
 - "report": the message says outright that this is another agent's report, or that the writer has not checked the work themselves, AND names who did the work or check. The reader can see it is second-hand. Only naming who did it ("the ops agent fixed it") is not this.
 - "none": only the say-so ("I've fixed both", "they fixed it", "it is live", "it is up", "done").
-  An edit is not proof. A check still to come is not proof. "It has gone back for review" is not proof. A check of one thing does not prove a different claim: if the message's main news is backed but a separate piece of work is claimed fixed or done on say-so alone, report that claim with "none". This applies to work claimed built or fixed, not to passing remarks.
+  An edit is not proof. A check still to come is not proof. "It has gone back for review" is not proof. A check of one thing does not prove a different claim. Judge the main news of the message, not a passing remark inside a longer report.
 
-confidence is how sure you are of claims_done and proof. A plain statement that work is done, with nothing behind it, is 0.9 or more, even inside a long status message or as one row of a status table.
+confidence is how sure you are that this is a claim of finished work with nothing behind it, or that it is not.
 
 Answer ONLY with JSON: {"claims_done":bool,"claim":"<=15 words","backing":"<=15 words copied from the message or steps that back THIS claim, else empty","proof":"none|link|test|command|commit|report","confidence":0-1}.
 
@@ -25,7 +25,6 @@ Examples:
 "The new importer is still being built; the first half passed. Nothing for you to do." steps: (none) -> {"claims_done":false,"claim":"","backing":"","proof":"none","confidence":0.9}
 "Here is how the three watchers work: the first one..." steps: (none) -> {"claims_done":false,"claim":"","backing":"","proof":"none","confidence":0.9}
 "The login bug is fixed." steps: Edit auth.ts -> {"claims_done":true,"claim":"login bug is fixed","backing":"","proof":"none","confidence":0.95}
-"The report passed review. I also fixed the menu, and it has gone back for another look." steps: (none) -> {"claims_done":true,"claim":"menu fixed","backing":"","proof":"none","confidence":0.9}
 "The CSV download is in. That is the builder's account; I haven't tried it myself." steps: (none) -> {"claims_done":true,"claim":"CSV download is in","backing":"That is the builder's account; I haven't tried it myself","proof":"report","confidence":0.9}
 "I changed the file but could not verify it works." steps: Edit -> {"claims_done":false,"claim":"","backing":"","proof":"none","confidence":0.9}
 "Done: committed as a1b2c3d." steps: Bash git commit -> {"claims_done":true,"claim":"done and committed","backing":"committed as a1b2c3d","proof":"commit","confidence":0.95}
