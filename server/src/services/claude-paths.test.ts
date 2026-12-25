@@ -55,7 +55,11 @@ describe('encodeProjectPath', () => {
     const projectsDir = join(homedir(), '.claude', 'projects');
     if (!existsSync(projectsDir)) return;
 
-    const realDirs = new Set(readdirSync(projectsDir));
+    const realDirs = new Set(
+      readdirSync(projectsDir, { withFileTypes: true })
+        .filter((e) => e.isDirectory())
+        .map((e) => e.name)
+    );
     // Every project dir name decodes to *some* path; rather than guess, assert
     // the inverse direction on paths we can reconstruct unambiguously — those
     // whose decoded form is an existing absolute path under the home dir.
@@ -69,11 +73,15 @@ describe('encodeProjectPath', () => {
       }
     }
 
-    // Guard the real failure shape: no directory name may contain a character
-    // our encoder would have replaced. If Claude Code's rule ever loosens, this
-    // catches it instead of silently missing lookups again.
-    for (const name of realDirs) {
-      expect(name).toMatch(/^[a-zA-Z0-9-]+$/);
-    }
+    // Guard the real failure shape: no directory that holds sessions may have a
+    // character our encoder would have replaced. If Claude Code's rule ever
+    // loosens, this catches it instead of silently missing lookups again.
+    // Directories without a session are not looked up: Claude Code also makes
+    // `<encoded>.<hash>` ones that hold only connector downloads (Dec 2026).
+    const odd = [...realDirs].filter((name) => !/^[a-zA-Z0-9-]+$/.test(name));
+    const holdSessions = odd.filter((name) =>
+      readdirSync(join(projectsDir, name)).some((f) => f.endsWith('.jsonl'))
+    );
+    expect(holdSessions).toEqual([]);
   });
 });
