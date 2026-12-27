@@ -33,6 +33,7 @@ import diagnosticsRouter from './routes/diagnostics.js';
 import eventsRouter from './routes/events.js';
 import liveSessionsRouter from './routes/live-sessions.js';
 import watchersRouter from './routes/watchers.js';
+import conversationListRouter from './routes/conversation-list.js';
 import { seedSettings } from './services/watchers/config.js';
 import { startNightly } from './services/watchers/nightly.js';
 import { initAngelEyeDirs } from './services/registry.service.js';
@@ -97,6 +98,7 @@ app.use('/api/diagnostics', diagnosticsRouter);
 app.use(eventsRouter);
 app.use(liveSessionsRouter);
 app.use(watchersRouter);
+app.use(conversationListRouter);
 
 // Serve mockup/dashboard HTML files from monorepo root (no CSP — dev design files)
 const monorepoRoot = join(__dirname, '../..');

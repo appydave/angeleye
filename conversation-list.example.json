@@ -1,0 +1,8 @@
+{
+  "thisMac": "mac-a",
+  "macs": {
+    "mac-a": { "stores": {} },
+    "mac-b": { "ssh": "mac-b.example", "stores": { "a-copy": "mac-a", "b-copy": "mac-b" } },
+    "mac-c": { "ssh": "mac-c.example", "stores": { "c-copy": "mac-c" } }
+  }
+}

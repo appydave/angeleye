@@ -11,3 +11,7 @@ server/src/services/chain.service.ts
 server/src/test/fixtures/watchers/events-real-shape.jsonl
 server/src/test/fixtures/watchers/frustration-recall.jsonl
 server/src/test/hold-hooks.e2e.test.ts
+# The conversation list: the reader looks for these fields, and its tests use made-up values.
+client/src/views/FindView.test.tsx
+server/src/conversation-list/reader.cjs
+server/src/conversation-list/refresh.test.ts

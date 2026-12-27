@@ -27,6 +27,9 @@ export default defineConfig({
       '/api': {
         target: 'http://localhost:5051',
         changeOrigin: true,
+        // The server sees this proxy as localhost for everyone; it needs the real address to tell
+        // another Mac from this one (see conversation-list/requester.ts)
+        xfwd: true,
       },
       '/health': {
         target: 'http://localhost:5051',

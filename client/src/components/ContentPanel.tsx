@@ -10,8 +10,10 @@ import CampaignInfographicView from '../views/CampaignInfographicView.js';
 import DiagnosticsView from '../views/DiagnosticsView.js';
 import JobsView from '../views/JobsView.js';
 import WatchersView from '../views/WatchersView.js';
+import FindView from '../views/FindView.js';
 
 const viewMap: Record<string, React.ComponentType> = {
+  find: FindView,
   observer: ObserverView,
   organiser: OrganiserView,
   workflows: WorkflowsView,

@@ -18,6 +18,7 @@ export const navConfig: NavConfig = [
   {
     label: 'Main',
     items: [
+      { key: 'find', label: 'Find a conversation', tier: 'primary' },
       { key: 'observer', label: 'Observer', tier: 'primary' },
       { key: 'watchers', label: 'Watchers', tier: 'primary' },
       { key: 'organiser', label: 'Organiser', tier: 'primary' },
