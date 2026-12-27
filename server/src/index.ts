@@ -6,10 +6,10 @@ import { fileURLToPath } from 'node:url';
 import { Server } from 'socket.io';
 import helmet from 'helmet';
 import compression from 'compression';
-import cors from 'cors';
 import { env } from './config/env.js';
 import { logger } from './config/logger.js';
 import { listenersToClear } from './config/listeners.js';
+import { isOwnPage, ownPagesOnly } from './middleware/ownPagesOnly.js';
 import { requestLogger } from './middleware/requestLogger.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { apiLimiter } from './middleware/rateLimiter.js';
@@ -46,16 +46,13 @@ const __dirname = dirname(__filename);
 const app = express();
 const httpServer = createServer(app);
 
-const corsOrigin = env.isDevelopment ? true : env.CLIENT_URL;
-
 const io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, {
-  cors: {
-    origin: corsOrigin,
-    methods: ['GET', 'POST'],
-  },
+  cors: { origin: env.CLIENT_URL, methods: ['GET', 'POST'] },
+  allowRequest: (req, done) => done(null, isOwnPage(req.headers)),
 });
 
 // Middleware
+app.use(ownPagesOnly);
 app.use(
   helmet({
     contentSecurityPolicy: {
@@ -67,7 +64,6 @@ app.use(
   })
 );
 app.use(compression());
-app.use(cors({ origin: corsOrigin }));
 // Hook events carry whole tool results. Every other route keeps the 100 KB default;
 // the second parser leaves a body the first one has already read.
 app.use('/hooks', express.json({ limit: '20mb' }));

@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
+import type { Socket } from 'node:net';
 import { homedir } from 'node:os';
-import type { Plugin } from 'vite';
+import type { Plugin, PreviewServer, ViteDevServer } from 'vite';
 
 const plain = (address: string) => address.toLowerCase().replace(/^::ffff:/, '');
 
@@ -59,18 +60,16 @@ function readOwnDevices(done: (own: string[]) => void, [command, ...rest] = TAIL
  * Until Tailscale has answered, or when it is off, only this Mac gets in.
  */
 export function ownNetworkOnly(): Plugin {
-  return {
-    name: 'own-network-only',
-    configureServer(server) {
-      let own: ReadonlySet<string> = new Set();
-      const refresh = () => readOwnDevices((list) => (own = new Set(list)));
-      refresh();
-      const timer = setInterval(refresh, 60_000);
-      timer.unref();
-      server.httpServer?.on('close', () => clearInterval(timer));
-      server.httpServer?.prependListener('connection', (socket) => {
-        if (!mayAnswer(own, socket.localAddress, socket.remoteAddress)) socket.destroy();
-      });
-    },
+  const guard = (server: ViteDevServer | PreviewServer) => {
+    let own: ReadonlySet<string> = new Set();
+    const refresh = () => readOwnDevices((list) => (own = new Set(list)));
+    refresh();
+    const timer = setInterval(refresh, 60_000);
+    timer.unref();
+    server.httpServer?.on('close', () => clearInterval(timer));
+    server.httpServer?.prependListener('connection', (socket: Socket) => {
+      if (!mayAnswer(own, socket.localAddress, socket.remoteAddress)) socket.destroy();
+    });
   };
+  return { name: 'own-network-only', configureServer: guard, configurePreviewServer: guard };
 }
