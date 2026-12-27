@@ -190,7 +190,7 @@ const phases: Phase[] = [
   },
   {
     title: 'Phase 3 — Sync UX',
-    tag: '5 designs',
+    tag: '3 designs',
     dates: '2026-03-25 to 2026-03-26',
     desc: 'Iterating on the sync button, diff table, and progress states. From initial layout through to the polished final treatment with inline change indicators.',
     type: 'feature',
@@ -348,7 +348,7 @@ const phases: Phase[] = [
   },
   {
     title: 'Analysis Dashboards',
-    tag: '5 designs',
+    tag: '3 designs',
     tagType: 'new',
     dates: '2026-03-23 to 2026-03-29',
     desc: 'Campaign analysis views — static dashboards, infographics, and hybrid overlays that compare live registry data against analysis campaign mock data.',
@@ -371,16 +371,6 @@ const phases: Phase[] = [
         desc: 'Hybrid dashboard — live registry data overlaid on mock data with LIVE/MOCK/PARTIAL badges and coverage summary',
         path: `${MOCKUP_BASE}/campaign-dashboard-hybrid/index.html`,
         featured: true,
-      },
-      {
-        name: 'campaign-dashboard',
-        desc: 'Campaign analysis dashboard — session metrics and patterns',
-        path: '/mockups/docs/planning/angeleye-analysis-1/campaign-dashboard.html',
-      },
-      {
-        name: 'campaign-infographic',
-        desc: 'Campaign infographic — visual summary of session data',
-        path: '/mockups/docs/planning/angeleye-analysis-1/campaign-infographic.html',
       },
     ] as FeatureMockup[],
   },
