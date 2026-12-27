@@ -16,7 +16,7 @@
 ### D001 — [Short title of feedback item]
 
 **Date**: YYYY-MM-DD
-**Feedback item**: [Item number from AngelFeedback.md, e.g. "Item 3 — workspace auto-assign"]
+**Feedback item**: [Item number from ~/dev/appyrigs/runs/angeleye-study/AngelFeedback.md, e.g. "Item 3 — workspace auto-assign"]
 **Decision**: implement | defer | reject | modify
 **David's version** _(if modify)_: [Amended description]
 **Reasoning**: [Why — constraints, alternatives, what mattered]
@@ -98,7 +98,7 @@ Entries are chronological — newest at the bottom.
 
 ## Context for Implementors
 
-[Optional — paste in relevant sections from AngelFeedback.md, STEERING.md, or decision log if agents need domain context to do the work]
+[Optional — paste in relevant sections from ~/dev/appyrigs/runs/angeleye-study/AngelFeedback.md, STEERING.md, or decision log if agents need domain context to do the work]
 ```
 
 AE-NNN versioning: scan existing files in `docs/angel-sync/`, find highest number, increment by 1.
@@ -106,7 +106,7 @@ First handoff = AE-001.
 
 ---
 
-## AngelFeedback.md
+## ~/dev/appyrigs/runs/angeleye-study/AngelFeedback.md
 
 ```markdown
 # Angel Feedback

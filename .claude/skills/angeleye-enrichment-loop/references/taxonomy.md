@@ -1,6 +1,6 @@
 # Session Subtype Taxonomy — Enrichment Reference
 
-Full patterns and heuristics are in `docs/intelligence/PATTERNS.md`. This is the quick-reference for classification during an enrichment pass.
+Full patterns and heuristics are in `~/dev/appyrigs/runs/angeleye-study/intelligence/PATTERNS.md`. This is the quick-reference for classification during an enrichment pass.
 
 ## BUILD — code production
 

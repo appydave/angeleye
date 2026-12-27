@@ -10,6 +10,8 @@ description: >
   or preparing them for implementation.
 ---
 
+> **This repo is public.** Study output (observations, batches, session notes) goes in `~/dev/appyrigs/runs/angeleye-study/`, never in the repo. Requirement docs written to `docs/` must not quote sessions or name clients, people or private projects.
+
 # Angel Sync
 
 Manages the feedback loop between two roles — often the same person wearing different hats.
@@ -18,7 +20,7 @@ Manages the feedback loop between two roles — often the same person wearing di
 
 Before presenting modes, scan:
 
-- `AngelFeedback.md` — count pending items (numbered, under "Pending Items")
+- `~/dev/appyrigs/runs/angeleye-study/AngelFeedback.md` — count pending items (numbered, under "Pending Items")
 - `docs/angel-sync/decision-log.md` — last decision date and AE-NNN version
 
 Report what you found, then present:
@@ -26,7 +28,7 @@ Report what you found, then present:
 > Angel has [N] pending items. Last decision session: [date / 'none'].
 >
 > **C — Capture** (user hat)
-> You're the daily operator. Describe features, observations, pain points, ideas — anything you notice while using AngelEye. I'll write them up in AngelFeedback.md.
+> You're the daily operator. Describe features, observations, pain points, ideas — anything you notice while using AngelEye. I'll write them up in ~/dev/appyrigs/runs/angeleye-study/AngelFeedback.md.
 >
 > **T — Triage** (product owner hat)
 > You're the decision-maker. Step through pending items one by one — implement, defer, reject, or modify each one. Then optionally generate a handoff doc for implementation.
@@ -53,7 +55,7 @@ AngelEye is a session intelligence dashboard for Claude Code. Key concepts the u
 
 The user describes features, pain points, observations, or ideas in plain language. Claude's job:
 
-1. Listen, clarify if needed, then write each item as a numbered entry under "Pending Items" in `AngelFeedback.md`
+1. Listen, clarify if needed, then write each item as a numbered entry under "Pending Items" in `~/dev/appyrigs/runs/angeleye-study/AngelFeedback.md`
 2. Use the user's language — don't over-engineer the description
 3. Flag anything that contradicts a prior decision in `docs/angel-sync/decision-log.md`
 4. Keep going until the user says they're done
@@ -63,7 +65,7 @@ The user describes features, pain points, observations, or ideas in plain langua
 
 ## Mode T: Triage
 
-Step through each pending item in `AngelFeedback.md` one at a time.
+Step through each pending item in `~/dev/appyrigs/runs/angeleye-study/AngelFeedback.md` one at a time.
 
 ### Per item:
 
@@ -107,7 +109,7 @@ After triage, if David made a significant decision, reversal, or mentioned "we t
 
 | File                                                  | Purpose                                                 |
 | ----------------------------------------------------- | ------------------------------------------------------- |
-| `AngelFeedback.md` | User's raw input — source of truth for pending items    |
+| `~/dev/appyrigs/runs/angeleye-study/AngelFeedback.md` | User's raw input — source of truth for pending items    |
 | `docs/angel-sync/decision-log.md`                     | David's decisions on every feedback item                |
 | `docs/angel-sync/audit-log.md`                        | Change/decision/rollback trail for knowledge transfer   |
 | `docs/angel-sync/AE-NNN-requirements.md`              | Versioned implementation handoffs (AE-001, AE-002, ...) |

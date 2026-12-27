@@ -3,6 +3,8 @@ name: angeleye-dreaming
 description: Reflection pass over AngelEye's own enrichment history and observations. Reads recent enrichments and observations, finds patterns the live loop missed, surfaces taxonomy gaps and classifier inconsistencies, and writes requirement docs when patterns repeat. Inspired by Anthropic's "Dreaming" feature for self-improving agents. Use when you want AngelEye to reflect on its own classification work and propose improvements.
 ---
 
+> **This repo is public.** Study output (observations, batches, session notes) goes in `~/dev/appyrigs/runs/angeleye-study/`, never in the repo. Requirement docs written to `docs/` must not quote sessions or name clients, people or private projects.
+
 # AngelEye Dreaming
 
 ## What this is
@@ -36,7 +38,7 @@ curl -s "http://localhost:5051/api/enrichments?since_days=N"  # if endpoint exis
 tail -n 5000 ~/.claude/angeleye/enrichments.jsonl
 
 # Observations log
-cat docs/intelligence/observations.jsonl
+cat ~/dev/appyrigs/runs/angeleye-study/intelligence/observations.jsonl
 
 # Open requirement docs (don't duplicate)
 ls docs/requirements/*.md | grep -v resolved
@@ -102,7 +104,7 @@ Each pattern is one of:
 
 For each new requirement doc, follow `docs/requirements/format.md`. Path: `docs/requirements/<YYYY-MM-DD>-<slug>.md`. Lead with the proposed change, then evidence, then acceptance criteria.
 
-For observations, append one JSON line to `docs/intelligence/observations.jsonl` with the appropriate category from the enrichment loop categories list.
+For observations, append one JSON line to `~/dev/appyrigs/runs/angeleye-study/intelligence/observations.jsonl` with the appropriate category from the enrichment loop categories list.
 
 For each existing requirement doc you're appending evidence to, edit the `evidence_sessions:` frontmatter and the Evidence table.
 
@@ -128,7 +130,7 @@ Then a short narrative: what's the loop getting right, what's it getting wrong, 
 
 ## How this fits the broader self-learning architecture
 
-This skill is **Layer 2** of a four-layer self-learning system. See `docs/planning/angeleye-self-learning-system.md` for the full architecture.
+This skill is **Layer 2** of a four-layer self-learning system. See `~/dev/appyrigs/runs/angeleye-study/planning/angeleye-self-learning-system.md` for the full architecture.
 
 - Layer 1: nightly enrichment routine (Sonnet, automated)
 - **Layer 2: weekly dreaming routine (this skill, Opus, eventually automated)**
@@ -144,5 +146,5 @@ Once trust is established, this skill can be invoked by a Claude Code routine on
 - Enrichment loop skill: `.claude/skills/angeleye-enrichment-loop/`
 - Taxonomy: `.claude/skills/angeleye-enrichment-loop/references/taxonomy.md`
 - Requirement format: `docs/requirements/format.md`
-- Observations log: `docs/intelligence/observations.jsonl`
-- Self-learning architecture: `docs/planning/angeleye-self-learning-system.md`
+- Observations log: `~/dev/appyrigs/runs/angeleye-study/intelligence/observations.jsonl`
+- Self-learning architecture: `~/dev/appyrigs/runs/angeleye-study/planning/angeleye-self-learning-system.md`

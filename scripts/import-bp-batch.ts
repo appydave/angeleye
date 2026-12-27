@@ -20,7 +20,7 @@ import { join } from 'node:path';
 import { glob } from 'node:fs/promises';
 
 const REGISTRY_PATH = join(homedir(), '.claude', 'angeleye', 'registry.json');
-const BATCH_DIR = join(homedir(), 'dev', 'ad', 'brains', 'angeleye', 'analysis');
+const BATCH_DIR = join(homedir(), 'dev', 'appyrigs', 'runs', 'angeleye-study', 'analysis');
 
 // bp-batch files with a different schema (backward_pass only) — skip these
 const SKIP_BATCHES = new Set([

@@ -3,6 +3,8 @@ name: angeleye-enrichment-loop
 description: Run LLM enrichment passes over AngelEye session data. Reads sessions and events via the HTTP API, classifies session subtypes and extracts insights, writes results back via the enrichment endpoints. Writes requirement docs when it spots code-change opportunities — never modifies code directly. Use when asked to enrich, classify, or run a batch pass over AngelEye sessions.
 ---
 
+> **This repo is public.** Study output (observations, batches, session notes) goes in `~/dev/appyrigs/runs/angeleye-study/`, never in the repo. Requirement docs written to `docs/` must not quote sessions or name clients, people or private projects.
+
 # AngelEye Enrichment Loop
 
 ## Hard boundary
@@ -162,7 +164,7 @@ curl -s -X POST "http://localhost:5051/api/sessions/SESSION_ID/enrichments" \
 
 See `docs/requirements/format.md` for the schema and `docs/requirements/_template.md` to copy.
 
-**5b — Intelligence observations** (append to `docs/intelligence/observations.jsonl`):
+**5b — Intelligence observations** (append to `~/dev/appyrigs/runs/angeleye-study/intelligence/observations.jsonl`):
 
 For anything interesting that doesn't require a code change but is worth knowing, append one line per observation:
 
@@ -191,7 +193,7 @@ Write an observation when something is genuinely interesting or unexpected. Don'
 
 **5c — Escape detection** (deterministic, no LLM):
 
-For every batch, run the detection rules from `docs/intelligence/escapes-ledger.md` against the sessions you fetched. Count per category. If any non-zero:
+For every batch, run the detection rules from `~/dev/appyrigs/runs/angeleye-study/intelligence/escapes-ledger.md` against the sessions you fetched. Count per category. If any non-zero:
 
 - Add the count to the Step 6 report under "Escapes flagged"
 - If a NEW category appears (rule doesn't exist in the ledger yet), append it as a new section in `escapes-ledger.md` with detection rule, count, and evidence

@@ -3,6 +3,8 @@ name: angeleye-retrieve
 description: Search the AngelEye session corpus by project, date range, and keywords. Returns ranked sessions with prompt excerpts, enrichment notes, and citations. Use when the user asks "what was the conversation about X" or "find sessions where I worked on Y" — anything that needs retrieval over historic conversation data, especially across multiple projects or wide time spans.
 ---
 
+> **This repo is public.** Study output (observations, batches, session notes) goes in `~/dev/appyrigs/runs/angeleye-study/`, never in the repo. Requirement docs written to `docs/` must not quote sessions or name clients, people or private projects.
+
 # AngelEye Retrieve
 
 Search the AngelEye session corpus to find past conversations by project + date + keyword. Returns ranked sessions with citation-grade evidence (session_id, started_at, key prompts, enrichment notes).
@@ -11,7 +13,7 @@ This skill calls the server-side `/api/search` endpoint — single network call,
 
 ## Hard boundary
 
-**Read-only.** Never modify session data, enrichments, registry, or any code. If the search surfaces a structural retrieval gap (e.g. "the keyword I want is in tool calls, not prompts, and tool content isn't searchable"), append a one-line observation to `docs/intelligence/observations.jsonl` with `category: retrieval_gap`. Don't change indexers or schemas — write a requirement doc if a code change is needed.
+**Read-only.** Never modify session data, enrichments, registry, or any code. If the search surfaces a structural retrieval gap (e.g. "the keyword I want is in tool calls, not prompts, and tool content isn't searchable"), append a one-line observation to `~/dev/appyrigs/runs/angeleye-study/intelligence/observations.jsonl` with `category: retrieval_gap`. Don't change indexers or schemas — write a requirement doc if a code change is needed.
 
 ## Host configuration
 
@@ -143,7 +145,7 @@ If the search returned nothing, returned the wrong sessions, or the user follow-
 | Right sessions, unhelpful excerpts                    | Enrichment notes thin or generic                                           | Suggest re-running enrichment on those sessions                             |
 | Hits mostly in handover-paste prompts                 | Search matched the paste, not the working prompts                          | Note as future-improvement — filter handover language from scoring          |
 
-When you spot a gap, append one line to `docs/intelligence/observations.jsonl`:
+When you spot a gap, append one line to `~/dev/appyrigs/runs/angeleye-study/intelligence/observations.jsonl`:
 
 ```json
 {
