@@ -3,4 +3,5 @@ if command -v gitleaks >/dev/null 2>&1; then
 else
   echo "gitleaks is not installed: this commit was not checked for secrets"
 fi
+node scripts/check-study-output.mjs --staged || exit 1
 npx lint-staged

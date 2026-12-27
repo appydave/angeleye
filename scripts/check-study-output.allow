@@ -1,0 +1,13 @@
+# Existing tests and docs that mention transcript fields or hold made-up session ids.
+.mochaccino/samples/chain-session-detail/_default.json
+.mochaccino/samples/chain-story-pipeline/_default.json
+.mochaccino/samples/chat-panel.json
+docs/architecture/collection-layer-comparison.md
+docs/architecture/staleness-review.md
+docs/requirements/2026-05-07-ingestion-detect-paperclip-workspaces.md
+server/src/routes/hooks.test.ts
+server/src/services/backfill.service.test.ts
+server/src/services/chain.service.ts
+server/src/test/fixtures/watchers/events-real-shape.jsonl
+server/src/test/fixtures/watchers/frustration-recall.jsonl
+server/src/test/hold-hooks.e2e.test.ts

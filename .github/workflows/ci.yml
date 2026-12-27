@@ -19,6 +19,9 @@ jobs:
           node-version: 20
           cache: npm
 
+      - name: No study output or session text
+        run: node scripts/check-study-output.mjs --all
+
       - name: Install dependencies
         run: npm install
 
