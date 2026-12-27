@@ -232,7 +232,9 @@ export default function FindView() {
   return (
     <div className="flex flex-col h-full min-h-0">
       <div className="border-b border-border bg-surface px-4 py-2 shrink-0">
-        <h1 className="font-bebas text-3xl tracking-wider text-primary">FIND A CONVERSATION</h1>
+        <h1 className="font-bebas text-2xl sm:text-3xl tracking-wider text-primary">
+          FIND A CONVERSATION
+        </h1>
       </div>
       <div className="flex-1 overflow-auto p-4 flex flex-col gap-3 max-w-4xl w-full mx-auto">
         {error && (
@@ -286,24 +288,24 @@ export default function FindView() {
               ))}
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              <label className="flex items-center gap-1">
+              <label className="flex items-center gap-1 min-w-0">
                 From
                 <input
                   type="date"
                   aria-label="From"
                   value={from}
                   onChange={(e) => reset(setFrom)(e.target.value)}
-                  className="px-2 py-1 border border-border rounded bg-card"
+                  className="px-2 py-1 border border-border rounded bg-card min-w-0"
                 />
               </label>
-              <label className="flex items-center gap-1">
+              <label className="flex items-center gap-1 min-w-0">
                 To
                 <input
                   type="date"
                   aria-label="To"
                   value={to}
                   onChange={(e) => reset(setTo)(e.target.value)}
-                  className="px-2 py-1 border border-border rounded bg-card"
+                  className="px-2 py-1 border border-border rounded bg-card min-w-0"
                 />
               </label>
               <button
