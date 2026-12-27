@@ -50,15 +50,14 @@ describe('request body limits', () => {
 
   it('still refuses the same body on a route that is not a hook', async () => {
     const res = await request(app).post('/api/affinity-groups').send(event('made-up-other', MB));
-    // 500, not 413: the error handler turns every parser error into 500.
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(413);
   });
 
   it('refuses a hook event over 20 MB and takes the next one', async () => {
     const res = await request(app)
       .post('/hooks/PostToolUse')
       .send(event('made-up-huge', 21 * MB));
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(413);
     await expect(storedLines('made-up-huge')).rejects.toThrow();
 
     const next = await request(app).post('/hooks/PostToolUse').send(event('made-up-next', 10));
