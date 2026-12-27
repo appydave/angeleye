@@ -4,7 +4,18 @@ import { isFromThisMac } from './requester.js';
 const local = '127.0.0.1';
 describe('is the page open on this Mac', () => {
   it.each([
-    ['a script straight to the server', { host: 'localhost:5051' }, local, true],
+    [
+      'a call straight to the server: nothing proves where it came from',
+      { host: 'localhost:5051' },
+      local,
+      false,
+    ],
+    [
+      'a proxy that forwards nothing',
+      { host: 'localhost:5051', 'x-forwarded-host': 'localhost:5050' },
+      local,
+      false,
+    ],
     [
       'the page through the proxy on this Mac',
       { host: 'localhost:5051', 'x-forwarded-for': '::1', 'x-forwarded-host': 'localhost:5050' },
@@ -62,7 +73,7 @@ describe('is the page open on this Mac', () => {
     ],
     [
       'the standard Forwarded header, this Mac',
-      { host: 'localhost:5051', forwarded: 'for=127.0.0.1' },
+      { host: 'localhost:5051', 'x-forwarded-for': '127.0.0.1', forwarded: 'for=127.0.0.1' },
       local,
       true,
     ],

@@ -41,9 +41,9 @@ const PROXY_MARKERS = [
  * Is this request from a page on THIS Mac? Anything that could be another Mac says no.
  *
  * The page goes through Vite's proxy, so the server's own socket always shows localhost. The proxy
- * adds the real address (`xfwd`), so the answer comes from the headers it forwards: every address in
- * them, and the host the browser asked for, must be this Mac's loopback. A header that cannot be
- * read, or one this check does not know, counts as another Mac.
+ * adds the real address (`xfwd`), so the answer comes from the headers it forwards: there must be an
+ * address, every address in it, and the host the browser asked for, must be this Mac's loopback. No
+ * address, a header that cannot be read, or one this check does not know, counts as another Mac.
  */
 export function isFromThisMac(
   headers: IncomingHttpHeaders,
@@ -52,11 +52,11 @@ export function isFromThisMac(
   if (!remoteAddress || !isLoopback(remoteAddress)) return false;
   if (!headers.host || !isLoopbackName(headers.host)) return false;
 
+  // The page's proxy always adds this. No address means nothing proves where the page is open
+  // (a proxy that forwards nothing looks just like a script), so that counts as another Mac.
   const forwardedFor = one(headers['x-forwarded-for']);
-  if (forwardedFor !== undefined) {
-    const hops = forwardedFor.split(',');
-    if (!hops.every((hop) => hop.trim() !== '' && isLoopback(hop))) return false;
-  }
+  if (forwardedFor === undefined) return false;
+  if (!forwardedFor.split(',').every((hop) => hop.trim() !== '' && isLoopback(hop))) return false;
   const forwarded = one(headers.forwarded);
   if (forwarded !== undefined) {
     const parts = [...forwarded.matchAll(/for=("[^"]*"|[^;,\s]*)/gi)].map((m) =>
