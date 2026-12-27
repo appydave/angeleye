@@ -4,7 +4,7 @@
  */
 import { createRequire } from 'node:module';
 import { basename } from 'node:path';
-import { readPrompt } from '../services/backfill.service.js';
+import { readPrompt, withQueuedMessages } from '../services/backfill.service.js';
 import { maskText } from '../services/mask.service.js';
 import type { Root } from './config.js';
 
@@ -15,10 +15,13 @@ const reader = require('./reader.cjs') as {
     rel: string
   ) => { how: 'main' | 'member' | 'agent'; sid: string | null } | null;
   UUID: RegExp;
+  FACTS_VERSION: number;
 };
+export const FACTS_VERSION = reader.FACTS_VERSION;
 
 /** What the reader says about a file, before anything private is taken out. */
 export interface RawFacts {
+  v: number;
   days: string[];
   first: string | null;
   last: string | null;
@@ -41,6 +44,8 @@ export interface RawFacts {
 
 /** What is kept for a file. No typed words except the one name, masked and cut. */
 export interface Facts {
+  /** Which reader made these facts; an older one is read again. */
+  v: number;
   days: string[];
   first: string | null;
   last: string | null;
@@ -120,7 +125,10 @@ const clean = (text: string) => maskText(text).replace(/\s+/g, ' ').trim().slice
  * The scripted test is the app's own isScriptedRun, made from facts.
  */
 export function distil(raw: RawFacts): Facts {
-  const counting = raw.cands.filter((c) => readPrompt(c)?.counts);
+  // A message typed while Claude was busy is matched against the ordinary ones, as the app does
+  const merged = withQueuedMessages(raw.cands);
+  const counting = merged.filter((c) => readPrompt(c)?.counts);
+  const messages = merged.filter((c) => readPrompt(c) !== null).length;
   let typed: string | null = null;
   for (const cand of counting) {
     const text = clean(readPrompt(cand)?.text ?? '');
@@ -131,6 +139,7 @@ export function distil(raw: RawFacts): Facts {
   }
   const first = raw.cands[0];
   return {
+    v: raw.v,
     days: raw.days,
     first: raw.first,
     last: raw.last,
@@ -152,7 +161,7 @@ export function distil(raw: RawFacts): Facts {
       !raw.appChat &&
       !raw.buzz &&
       !raw.moreCands &&
-      counting.length === 1,
+      messages === 1,
   };
 }
 

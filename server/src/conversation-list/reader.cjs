@@ -22,6 +22,10 @@ const HEAD = 3000;
 const TAIL = 3000;
 const CHUNK = 1 << 20;
 const MAX_CANDIDATES = 4;
+/** Raise when the reader learns something new: files read by an older reader are then read again by themselves. */
+const FACTS_VERSION = 2;
+/** Until the first message is found, a long user line is parsed whole up to this size; past it only its two ends are read. */
+const LONG_LIMIT = 8 * 1024 * 1024;
 const THAI_OFFSET_MS = 7 * 3600 * 1000;
 const TIME_LIMIT_MS = 60 * 60 * 1000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -62,8 +66,19 @@ function textsOf(content) {
   return content.flatMap((b) => (b && typeof b.text === 'string' ? [b.text] : []));
 }
 
+function cutContent(content) {
+  return Array.isArray(content)
+    ? content.map((b) =>
+        b && b.type === 'text'
+          ? { type: 'text', text: String(b.text).slice(0, 600) }
+          : { type: 'other' }
+      )
+    : String(content).slice(0, 600);
+}
+
 function newFacts() {
   return {
+    v: FACTS_VERSION,
     days: [],
     first: null,
     last: null,
@@ -126,6 +141,29 @@ function onSmallLine(facts, acc, text) {
     const ms = Date.parse(String(e.timestamp ?? ''));
     if (addTime(acc, ms)) acc.ua++;
   }
+  if (t === 'attachment' && e.attachment && e.attachment.type === 'queued_command') {
+    // A message typed while Claude was busy: kept as the app keeps it, to be matched against ordinary ones
+    const a = e.attachment;
+    if (
+      textsOf(a.prompt).some(
+        (x) => x.trimStart().startsWith('[Base]') || BUZZ_CONTEXT.test(x.slice(0, 3000))
+      )
+    )
+      facts.buzz = true;
+    if (facts.cands.length < MAX_CANDIDATES) {
+      facts.cands.push({
+        type: 'attachment',
+        timestamp: e.timestamp,
+        attachment: {
+          type: 'queued_command',
+          commandMode: a.commandMode,
+          origin: { kind: a.origin && a.origin.kind },
+          isMeta: !!a.isMeta,
+          prompt: cutContent(a.prompt),
+        },
+      });
+    } else facts.moreCands = true;
+  }
   if (t === 'user') {
     const content = e.message && e.message.content;
     const texts = textsOf(content);
@@ -136,15 +174,10 @@ function onSmallLine(facts, acc, text) {
     if (!e.isMeta && !e.isSidechain && texts.length > 0) {
       if (facts.cands.length < MAX_CANDIDATES) {
         // Only the first words of what was typed travel; they are masked and cut again on the server side
-        const cut = Array.isArray(content)
-          ? content.map((b) =>
-              b && b.type === 'text'
-                ? { type: 'text', text: String(b.text).slice(0, 600) }
-                : { type: 'other' }
-            )
-          : String(content).slice(0, 600);
+        const cut = cutContent(content);
         facts.cands.push({
           type: 'user',
+          timestamp: e.timestamp,
           isCompactSummary: !!e.isCompactSummary,
           message: { content: cut },
         });
@@ -163,21 +196,64 @@ const CARRY = 100;
  * so a timestamp inside a tool result is never taken for it. Looks in one more piece of the line;
  * `scan.carry` keeps the end of the last piece so a match across two pieces is still seen.
  */
-function findStamp(scan, piece) {
-  if (scan.stamp !== null) return;
-  const buf = scan.carry.length ? Buffer.concat([scan.carry, piece]) : piece;
+function stampIn(buf) {
   for (let at = buf.indexOf(STAMP_MARK); at >= 0; at = buf.indexOf(STAMP_MARK, at + 1)) {
     const from = at - 36 - UUID_KEY.length;
     if (from < 0 || buf.toString('latin1', from, at - 36) !== UUID_KEY) continue;
-    const m = STAMP_VALUE.exec(
-      buf.toString('latin1', at + STAMP_MARK.length, at + STAMP_MARK.length + 40)
-    );
-    if (m) {
-      scan.stamp = m[0].slice(0, -1);
-      return;
-    }
+    const start = at + STAMP_MARK.length;
+    const m = STAMP_VALUE.exec(buf.toString('latin1', start, start + 40));
+    if (m) return m[0].slice(0, -1);
   }
-  scan.carry = Buffer.from(buf.subarray(Math.max(0, buf.length - CARRY)));
+  return null;
+}
+
+function findStamp(scan, piece) {
+  if (scan.stamp !== null) return;
+  // A match across two pieces is found in the join of the end of the last piece and the start of this one;
+  // nothing is copied but those few bytes, so a very long line costs no memory
+  if (scan.carry.length) {
+    scan.stamp = stampIn(Buffer.concat([scan.carry, piece.subarray(0, CARRY)]));
+    if (scan.stamp !== null) return;
+  }
+  scan.stamp = stampIn(piece);
+  if (scan.stamp === null)
+    scan.carry = Buffer.from(piece.subarray(Math.max(0, piece.length - CARRY)));
+}
+
+const MESSAGE_TEXT =
+  /"message":\{"role":"user","content":(?:"((?:[^"\\]|\\.){0,600})|\[\{"type":"text","text":"((?:[^"\\]|\\.){0,600}))/;
+const unescape = (frag) => {
+  const whole = frag.replace(/\\(u[0-9a-fA-F]{0,3})?$/, '');
+  try {
+    return JSON.parse(`"${whole}"`);
+  } catch {
+    return whole;
+  }
+};
+
+/** A user line too long to parse: what the scripted test and the name need are taken from its two ends. */
+function bigUserLine(facts, acc, h, t) {
+  const find = (re) => re.exec(t) || re.exec(h);
+  const source = find(/"promptSource":"([^"]*)"/);
+  if (facts.sdkFirst === null && source) facts.sdkFirst = source[1] === 'sdk';
+  const entry = find(/"entrypoint":"([^"]*)"/);
+  if (entry) {
+    if (SDK_ENTRYPOINTS.has(entry[1])) acc.sawSdk = true;
+    else acc.notSdk = true;
+  }
+  const cwd = find(/"cwd":"((?:[^"\\]|\\.)*)"/);
+  if (cwd) {
+    const dir = unescape(cwd[1]);
+    if (facts.cwd === null) facts.cwd = dir;
+    if (APP_CHAT_CWD.test(dir)) facts.appChat = true;
+  }
+  const text = MESSAGE_TEXT.exec(h);
+  if (!text || /"isMeta":true/.test(h) || /"isSidechain":true/.test(h)) return;
+  const words = unescape(text[1] ?? text[2] ?? '');
+  if (BUZZ_CONTEXT.test(words) || words.trimStart().startsWith('[Base]')) facts.buzz = true;
+  if (facts.cands.length < MAX_CANDIDATES)
+    facts.cands.push({ type: 'user', message: { content: words } });
+  else facts.moreCands = true;
 }
 
 function onBigLine(facts, acc, head, tail, scan) {
@@ -190,6 +266,7 @@ function onBigLine(facts, acc, head, tail, scan) {
     const m = /"sessionId":"([0-9a-fA-F-]{36})"/.exec(h);
     if (m) facts.sid = m[1];
   }
+  if (type && type[1] === 'user') bigUserLine(facts, acc, h, t);
   if (type && stamp !== null && addTime(acc, Date.parse(stamp))) acc.ua++;
   else if (type) facts.bigNoTime++; // a message line whose time could not be found: reported, not counted
 }
@@ -206,6 +283,7 @@ async function scanFile(file) {
     let head = null;
     let tail = null;
     let scan = { stamp: null, carry: Buffer.alloc(0) };
+    let keeping = false; // a long user line kept whole, to be parsed, while the first message is still wanted
     const append = (piece) => {
       if (head === null) {
         if (len + piece.length <= SMALL_LINE) {
@@ -217,23 +295,40 @@ async function scanFile(file) {
         head = Buffer.from(all.subarray(0, HEAD));
         tail = Buffer.from(all.subarray(Math.max(0, all.length - TAIL)));
         len = all.length;
-        parts = [];
+        keeping =
+          facts.cands.length === 0 &&
+          len <= LONG_LIMIT &&
+          /"type":"user"/.test(head.toString('latin1'));
+        parts = keeping ? [all] : [];
         scan = { stamp: null, carry: Buffer.alloc(0) };
         findStamp(scan, all);
         return;
       }
       len += piece.length;
       findStamp(scan, piece);
-      const joined = Buffer.concat([tail, piece]);
-      tail = Buffer.from(joined.subarray(Math.max(0, joined.length - TAIL)));
+      if (keeping) {
+        if (len <= LONG_LIMIT) parts.push(Buffer.from(piece));
+        else {
+          keeping = false;
+          parts = [];
+        }
+      }
+      tail =
+        piece.length >= TAIL
+          ? Buffer.from(piece.subarray(piece.length - TAIL))
+          : Buffer.from(Buffer.concat([tail, piece]).subarray(-TAIL));
     };
     const finish = () => {
-      if (head !== null) onBigLine(facts, acc, head, tail, scan);
+      if (head !== null && keeping) {
+        facts.big++;
+        onSmallLine(facts, acc, Buffer.concat(parts).toString('utf8'));
+      } else if (head !== null) onBigLine(facts, acc, head, tail, scan);
       else if (len > 0) onSmallLine(facts, acc, Buffer.concat(parts).toString('utf8'));
       parts = [];
       len = 0;
       head = null;
       tail = null;
+      keeping = false;
     };
     for (;;) {
       const { bytesRead } = await fh.read(buf, 0, CHUNK, null);
@@ -402,4 +497,4 @@ function run() {
 
 if (require.main === module || process.env.CONVERSATION_LIST_READER === '1') run();
 
-module.exports = { thaiDay, classify, scanFile, walk, poolSize, UUID };
+module.exports = { FACTS_VERSION, thaiDay, classify, scanFile, walk, poolSize, UUID };

@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { appendFileSync, chmodSync, existsSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -395,6 +395,66 @@ describe('the refresh', () => {
     expect(() => open.exec("INSERT INTO meta (key, value) VALUES ('x', 'y')")).toThrow();
     expect(() => open.exec('DELETE FROM conversations')).toThrow();
     open.close();
+  });
+});
+
+describe('FIX-1: read again, and not read is not gone', () => {
+  it('facts from an older reader are read again by themselves, without --full', async () => {
+    const s = setup();
+    baseline(s);
+    await s.run();
+    const w = new DatabaseSync(s.listPath);
+    w.exec("UPDATE files SET facts = json_set(facts, '$.v', 1) WHERE facts IS NOT NULL");
+    w.close();
+    const report = await s.run();
+    const parsed = report.macs
+      .flatMap((m) => Object.values(m.places))
+      .reduce((a, p) => a + p.parsed, 0);
+    expect(parsed).toBeGreaterThan(5);
+    const again = await s.run();
+    expect(
+      again.macs.flatMap((m) => Object.values(m.places)).reduce((a, p) => a + p.parsed, 0)
+    ).toBe(0);
+  });
+
+  it('a file that could not be read keeps its old state and is reported, not marked gone', async () => {
+    const s = setup();
+    baseline(s);
+    const file = join(s.macs.a.home, '.claude/projects/-p', `${sid(50)}.jsonl`);
+    s.macs.a.claude('-p', `${sid(50)}.jsonl`, [user('2026-11-10T03:00:00Z')]);
+    await s.run();
+    appendFileSync(file, jsonl([user('2026-11-11T03:00:00Z')]));
+    chmodSync(file, 0o000);
+    try {
+      const report = await s.run();
+      expect(report.macs.find((m) => m.mac === 'a')!.unreadable).toHaveLength(1);
+      const row = rows(s.listPath).find((r) => r.session_id === sid(50))!;
+      expect(places(row).every((p) => !p.gone)).toBe(true);
+      expect(daysOf(s.listPath, 'a', sid(50))).toEqual(['2026-11-10']);
+    } finally {
+      chmodSync(file, 0o644);
+    }
+  });
+
+  it('a folder that could not be read does not make its files gone', async () => {
+    const s = setup();
+    baseline(s);
+    s.macs.a.claude('-p', `${sid(51)}.jsonl`, [user('2026-11-10T03:00:00Z')]);
+    s.macs.a.claude('-p', `${sid(51)}/subagents/agent-1.jsonl`, [
+      assistant('2026-11-12T03:00:00Z'),
+    ]);
+    await s.run();
+    const dir = join(s.macs.a.home, '.claude/projects/-p');
+    chmodSync(dir, 0o000);
+    try {
+      const report = await s.run();
+      expect(report.macs.find((m) => m.mac === 'a')!.unreadable.length).toBeGreaterThan(0);
+      const row = rows(s.listPath).find((r) => r.session_id === sid(51))!;
+      expect(places(row).every((p) => !p.gone)).toBe(true);
+      expect(daysOf(s.listPath, 'a', sid(51))).toEqual(['2026-11-10', '2026-11-12']);
+    } finally {
+      chmodSync(dir, 0o755);
+    }
   });
 });
 

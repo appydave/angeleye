@@ -128,7 +128,7 @@ describe('reading a file', () => {
   });
 
   it('reports a long message line it could not time, and counts nothing for it', async () => {
-    const big = JSON.stringify({ type: 'user', message: { content: 'x'.repeat(200_000) } });
+    const big = JSON.stringify({ type: 'user', message: { content: 'x'.repeat(9_000_000) } });
     const f = await reader.scanFile(file('e.jsonl', jsonl([big])));
     expect(f.days).toEqual([]);
     expect(f.bigNoTime).toBe(1);

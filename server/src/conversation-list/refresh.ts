@@ -1,5 +1,12 @@
 import { rmSync, statSync } from 'node:fs';
-import { aggregate, distil, type FileRow, type Facts, type RawFacts } from './aggregate.js';
+import {
+  aggregate,
+  distil,
+  FACTS_VERSION,
+  type FileRow,
+  type Facts,
+  type RawFacts,
+} from './aggregate.js';
 import { rootsFor, type ListConfig, type Root } from './config.js';
 import { createListFile, openForRefresh, swapIn } from './list-db.js';
 import type { KnownFile, ReadMac, ReaderRecord } from './transport.js';
@@ -108,7 +115,8 @@ export async function refresh(options: RefreshOptions): Promise<RefreshReport> {
       const scan: Scan = { roots: new Map(), files: [], errs: [], done: false };
       const known: KnownFile[] = [];
       for (const f of old.files.values()) {
-        if (f.host === host && !f.gone)
+        const current = f.facts === null ? !f.rel.endsWith('.jsonl') : f.facts.v === FACTS_VERSION;
+        if (f.host === host && !f.gone && current)
           known.push({ place: f.place, rel: f.rel, size: f.size, mtimeMs: f.mtimeMs });
       }
       try {
@@ -212,9 +220,13 @@ export async function refresh(options: RefreshOptions): Promise<RefreshReport> {
           facts,
         });
       }
+      // Not read is not gone: a file, or a whole folder, the reader could not open keeps its old state
+      const blocked = scan.errs.filter((e) => e.place === root.id).map((e) => e.rel);
+      const notRead = (rel: string) =>
+        blocked.some((p) => p === '.' || rel === p || rel.startsWith(`${p}/`));
       // A file that has gone stays in the list, marked gone
       for (const [k, f] of merged) {
-        if (f.host === host && f.place === root.id && !seen.has(k) && !f.gone) {
+        if (f.host === host && f.place === root.id && !seen.has(k) && !f.gone && !notRead(f.rel)) {
           merged.set(k, { ...f, gone: true });
         }
       }
