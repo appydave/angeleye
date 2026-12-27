@@ -16,6 +16,7 @@ router.get('/api/conversation-list/find', (req, res) => {
   if ((from && !DAY.test(from)) || (to && !DAY.test(to)))
     return apiFailure(res, 'from and to must be YYYY-MM-DD', 400);
   const pageSize = Math.min(100, Math.max(1, Number(one(req.query.size)) || 25));
+  const fromThisMac = isFromThisMac(req.headers, req.socket.remoteAddress);
   try {
     return apiSuccess(res, {
       ...findConversations(process.env.CONVERSATION_LIST_PATH ?? defaultListPath(), {
@@ -26,8 +27,9 @@ router.get('/api/conversation-list/find', (req, res) => {
         showHidden: one(req.query.hidden) === '1',
         page: Math.max(1, Number(one(req.query.page)) || 1),
         pageSize,
-        fromThisMac: isFromThisMac(req.headers, req.socket.remoteAddress),
+        fromThisMac,
       }),
+      typedNamesHeldBack: !fromThisMac,
       command: 'npm run conversation-list:refresh',
     });
   } catch (err) {

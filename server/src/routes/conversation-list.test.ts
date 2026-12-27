@@ -128,6 +128,7 @@ describe('through the proxy', () => {
     const res = await ask('garden');
     expect(res.status).toBe(200);
     expect(res.body.data!.items[0]).toMatchObject({ nameHeldBack: false });
+    expect(res.body.data).toMatchObject({ typedNamesHeldBack: false });
     expect(res.body.data!.items[0]!.name).toContain('lemon');
     expect((await ask('lemon')).body.data!.total).toBe(1);
   });
@@ -148,6 +149,7 @@ describe('through the proxy', () => {
     expect(res.status).toBe(200);
     expect(res.body.data!.items[0]).toMatchObject({ name: null, nameHeldBack: true });
     expect(JSON.stringify(res.body)).not.toContain('lemon');
+    expect(res.body.data).toMatchObject({ typedNamesHeldBack: true });
     expect((await ask('lemon', headers)).body.data!.total).toBe(0);
   });
 });

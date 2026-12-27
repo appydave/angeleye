@@ -39,6 +39,7 @@ const item = (over = {}) => ({
 });
 const data = (over: Partial<FindData> = {}): FindData => ({
   hasList: true,
+  typedNamesHeldBack: false,
   command: 'npm run conversation-list:refresh',
   freshness: [fresh({ mac: 'a', label: 'Mac A' }), fresh()],
   total: 1,
@@ -218,5 +219,33 @@ describe('FindView', () => {
     );
     render(<FindView />);
     await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/could not be read/));
+  });
+});
+
+describe('opened by another address than localhost', () => {
+  it('says that names from typing are not searched, so nothing found is not read as nothing there', async () => {
+    serve(() => data({ typedNamesHeldBack: true, total: 0, items: [] }));
+    render(<FindView />);
+    expect((await screen.findByTestId('held-back')).textContent).toContain('not shown or searched');
+  });
+  it('says nothing about it on the Mac that keeps the list', async () => {
+    serve(() => data());
+    render(<FindView />);
+    await screen.findByText('Tomato plan');
+    expect(screen.queryByTestId('held-back')).toBeNull();
+  });
+  it('Copy works where the browser gives the page no clipboard', async () => {
+    vi.stubGlobal('navigator', { ...navigator, clipboard: undefined });
+    const copied: string[] = [];
+    document.execCommand = vi.fn(() => {
+      copied.push((document.activeElement as HTMLTextAreaElement).value);
+      return true;
+    });
+    serve(() => data());
+    render(<FindView />);
+    fireEvent.click(await screen.findByText('Tomato plan'));
+    fireEvent.click(screen.getByText('Copy'));
+    expect(await screen.findByText('Copied')).toBeTruthy();
+    expect(copied).toEqual(['Mac B: ~/.claude/projects/-garden/x.jsonl']);
   });
 });

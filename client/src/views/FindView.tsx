@@ -34,6 +34,8 @@ interface Freshness {
 
 export interface FindData {
   hasList: boolean;
+  /** The page is not open on the Mac that keeps the list, or that can't be proved. */
+  typedNamesHeldBack: boolean;
   command: string;
   freshness: Freshness[];
   total: number;
@@ -94,6 +96,29 @@ export function freshnessLine(list: Freshness[]): { text: string; problem: boole
   });
 }
 
+/** The browser's clipboard works only on localhost or https; elsewhere the old way still does. */
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const box = document.createElement('textarea');
+    box.value = text;
+    box.style.position = 'fixed';
+    box.style.opacity = '0';
+    document.body.appendChild(box);
+    box.focus();
+    box.select();
+    try {
+      return document.execCommand('copy');
+    } catch {
+      return false;
+    } finally {
+      box.remove();
+    }
+  }
+}
+
 function CopyButton({ text }: { text: string }) {
   const [done, setDone] = useState(false);
   return (
@@ -101,7 +126,8 @@ function CopyButton({ text }: { text: string }) {
       type="button"
       className="text-xs px-2 py-0.5 border border-border rounded bg-card hover:bg-surface-hover"
       onClick={() => {
-        void navigator.clipboard?.writeText(text).then(() => {
+        void copyText(text).then((ok) => {
+          if (!ok) return;
           setDone(true);
           setTimeout(() => setDone(false), 1500);
         });
@@ -261,6 +287,12 @@ export default function FindView() {
                 </span>
               ))}
             </p>
+            {data.typedNamesHeldBack && (
+              <p className="text-xs text-muted-foreground" data-testid="held-back">
+                Names taken from your typing are not shown or searched here. For those, open
+                http://localhost:5050 on the Mac that keeps the list.
+              </p>
+            )}
             <input
               type="search"
               autoFocus
