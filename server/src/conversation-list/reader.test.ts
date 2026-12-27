@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { readdirSync, statSync } from 'node:fs';
+import { chmodSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { assistant, fakeMac, jsonl, put, sid, tempDir, user } from './test-helpers.js';
@@ -96,6 +96,24 @@ describe('reading a file', () => {
     expect(f.bigNoTime).toBe(0);
   });
 
+  it('a timestamp key inside the message is not the line’s own time either', async () => {
+    const big = JSON.stringify({
+      type: 'assistant',
+      message: {
+        content: [
+          {
+            type: 'tool_use',
+            input: { label: 'x', timestamp: '2030-01-01T00:00:00Z', pad: 'z'.repeat(150_000) },
+          },
+        ],
+      },
+      uuid: sid(6),
+      timestamp: '2026-11-07T05:00:00Z',
+    });
+    const f = await reader.scanFile(file('f.jsonl', jsonl([user('2026-11-06T05:00:00Z'), big])));
+    expect(f.days).toEqual(['2026-11-06', '2026-11-07']);
+  });
+
   it('reads the time when it falls across the edge of two blocks of the file', async () => {
     for (const pad of [1_048_576 - 140, 1_048_576 - 150, 1_048_576 - 160, 1_048_576 - 175]) {
       const big = JSON.stringify({
@@ -172,6 +190,22 @@ describe('the reader as a process', () => {
     const result = await run(mac.home, [spec(), '{"cmd":"go"}'], true);
     const done = result.out.map((l) => JSON.parse(l)).find((r) => r.t === 'done');
     expect(done).toMatchObject({ files: 1, parsed: 1 });
+  });
+
+  it('needs no more than permission to read: it works on files and folders it could not change', async () => {
+    const mac = fakeMac(tempDir(), 'm');
+    mac.claude('-p', `${sid(1)}.jsonl`, [user('2026-11-02T01:00:00Z')]);
+    const folder = join(mac.home, '.claude/projects/-p');
+    chmodSync(join(folder, `${sid(1)}.jsonl`), 0o444);
+    chmodSync(folder, 0o555);
+    try {
+      const result = await run(mac.home, [spec(), '{"cmd":"go"}'], true);
+      const records = result.out.map((l) => JSON.parse(l));
+      expect(records.filter((r) => r.t === 'err')).toEqual([]);
+      expect(records.find((r) => r.t === 'f')?.f.days).toEqual(['2026-11-02']);
+    } finally {
+      chmodSync(folder, 0o755);
+    }
   });
 
   it('writes nothing, moves nothing and removes nothing', async () => {

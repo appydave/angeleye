@@ -112,11 +112,17 @@ describe('FindView', () => {
     await waitFor(() => expect(lastUrl(fetchMock).searchParams.get('q')).toBe('garden tomato'));
     fireEvent.click(screen.getByRole('button', { name: 'Mac B' }));
     await waitFor(() => expect(lastUrl(fetchMock).searchParams.get('macs')).toBe('b'));
-    fireEvent.click(screen.getByRole('button', { name: 'Last month' }));
-    await waitFor(() =>
-      expect(lastUrl(fetchMock).searchParams.get('from')).toMatch(/^\d{4}-\d{2}-01$/)
-    );
-    expect(lastUrl(fetchMock).searchParams.get('to')).toMatch(/^\d{4}-\d{2}-(28|29|30|31)$/);
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-27T00:00:00Z') });
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Last month' }));
+      await waitFor(() => expect(lastUrl(fetchMock).searchParams.get('from')).toBe('2026-11-01'));
+      expect(lastUrl(fetchMock).searchParams.get('to')).toBe('2026-11-30');
+      fireEvent.click(screen.getByRole('button', { name: 'This month' }));
+      await waitFor(() => expect(lastUrl(fetchMock).searchParams.get('from')).toBe('2026-12-01'));
+      expect(lastUrl(fetchMock).searchParams.get('to')).toBe('2026-12-31');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('opens a result to show where the full copy is, with a copy button', async () => {

@@ -15,3 +15,4 @@ server/src/test/hold-hooks.e2e.test.ts
 client/src/views/FindView.test.tsx
 server/src/conversation-list/reader.cjs
 server/src/conversation-list/refresh.test.ts
+server/src/conversation-list/reader.test.ts
